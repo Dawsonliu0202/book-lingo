@@ -1,0 +1,48 @@
+:root {
+  --ui-bg: #fafaf8;
+  --ui-surface: #ffffff;
+  --ui-border: #e8e6e1;
+  --ui-text-primary: #2a2825;
+  --ui-text-secondary: #6b6862;
+  --ui-accent: #4a7c6e;
+  --ui-accent-soft: #e8f0ec;
+  --ui-warning: #b8763a;
+  --ui-warning-soft: #f5ebe0;
+  --ui-danger: #b24c4c;
+
+  --font-ui: "Inter", sans-serif;
+  --font-reading: "Source Serif 4", Georgia, serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --radius: 8px;
+  --shadow-float: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+  --reader-bg: #faf9f6;
+  --reader-text: #2b2b2b;
+  --reader-highlight: rgba(74, 124, 110, 0.16);
+}
+
+[data-reading-theme="day"] {
+  --reader-bg: #faf9f6;
+  --reader-text: #2b2b2b;
+  --reader-highlight: rgba(74, 124, 110, 0.16);
+}
+
+[data-reading-theme="night"] {
+  --reader-bg: #1c1c1e;
+  --reader-text: #d8d6d0;
+  --reader-highlight: rgba(120, 180, 160, 0.2);
+}
+
+[data-reading-theme="eye-care"] {
+  --reader-bg: #e9efe3;
+  --reader-text: #33361f;
+  --reader-highlight: rgba(90, 120, 60, 0.18);
+}
+
+[data-reading-theme="paper"] {
+  --reader-bg: #f1e9d8;
+  --reader-text: #3a2e22;
+  --reader-highlight: rgba(150, 100, 40, 0.16);
+}
+

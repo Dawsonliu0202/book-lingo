@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+src-tauri/target/
+src-tauri/gen/
+
+.idea/
+.vscode/
+
+# Local application data generated during development
+.booklingo/
+
