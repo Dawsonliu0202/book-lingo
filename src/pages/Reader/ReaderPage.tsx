@@ -1026,6 +1026,7 @@ export function ReaderPage() {
             : {
                 flow: "paginated",
                 spread: "none",
+                gap: 48,
               }),
         });
         lastRenditionSizeRef.current = {
@@ -1462,20 +1463,59 @@ export function ReaderPage() {
   );
 
   useEffect(() => {
-    if (readingMode !== "paginated" || !selectedBookId) {
+    if (!selectedBookId) {
       return;
     }
 
+    const SCROLL_STEP = 120;
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
-        return;
+      const key = event.key;
+
+      if (readingMode === "paginated") {
+        if (key === "ArrowLeft") {
+          event.preventDefault();
+          void handlePageTurn("prev");
+          return;
+        }
+        if (key === "ArrowRight") {
+          event.preventDefault();
+          void handlePageTurn("next");
+          return;
+        }
       }
 
-      event.preventDefault();
-      if (event.key === "ArrowLeft") {
-        void handlePageTurn("prev");
-      } else {
-        void handlePageTurn("next");
+      if (readingMode === "scroll") {
+        if (
+          key === "ArrowUp" ||
+          key === "ArrowDown" ||
+          key === "ArrowLeft" ||
+          key === "ArrowRight"
+        ) {
+          event.preventDefault();
+          const activeContents = renditionRef.current?.getContents?.();
+          const contentList = activeContents
+            ? Array.isArray(activeContents)
+              ? activeContents
+              : [activeContents]
+            : [];
+          const contents = contentList[0];
+          if (contents) {
+            const deltaY =
+              key === "ArrowUp"
+                ? -SCROLL_STEP
+                : key === "ArrowDown"
+                  ? SCROLL_STEP
+                  : 0;
+            const deltaX =
+              key === "ArrowLeft"
+                ? -SCROLL_STEP
+                : key === "ArrowRight"
+                  ? SCROLL_STEP
+                  : 0;
+            contents.window.scrollBy(deltaX, deltaY);
+          }
+        }
       }
     };
 
@@ -1720,20 +1760,14 @@ export function ReaderPage() {
             <>
               <button
                 aria-label="上一页"
-                className={cn(
-                  "reader-page-nav-btn prev",
-                  pageState.page <= 1 && "disabled",
-                )}
+                className="reader-page-nav-btn prev"
                 onClick={() => void handlePageTurn("prev")}
               >
                 <ChevronLeft className="h-4 w-4" strokeWidth={2} />
               </button>
               <button
                 aria-label="下一页"
-                className={cn(
-                  "reader-page-nav-btn next",
-                  pageState.page >= pageState.total && "disabled",
-                )}
+                className="reader-page-nav-btn next"
                 onClick={() => void handlePageTurn("next")}
               >
                 <ChevronRight className="h-4 w-4" strokeWidth={2} />
