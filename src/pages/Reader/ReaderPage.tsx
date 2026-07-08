@@ -24,7 +24,7 @@ import { useUiStore } from "@/store/uiStore";
 import type { BookDetail, ChapterMeta } from "@/types/book";
 import type { DictEntry } from "@/types/dict";
 import type { AppError } from "@/types/error";
-import type { PageTurnAnimation, ReaderMode } from "@/types/settings";
+import type { PageTurnAnimation, ReaderMode, ReadingTheme } from "@/types/settings";
 
 const wordCharacter = /[A-Za-z'-]/;
 const hoverHighlightStyles = {
@@ -187,11 +187,11 @@ function extractContextSentence(node: Node) {
   return text || null;
 }
 
-function buildReaderTheme(mode: ReaderMode) {
-  const styles = getComputedStyle(document.documentElement);
-  const readerBackground = styles.getPropertyValue("--reader-bg").trim();
-  const readerText = styles.getPropertyValue("--reader-text").trim();
-
+function buildReaderTheme(
+  mode: ReaderMode,
+  readerBackground: string,
+  readerText: string,
+) {
   const scrollLayout: Record<string, string> =
     mode === "scroll"
       ? {
@@ -231,11 +231,41 @@ function buildReaderTheme(mode: ReaderMode) {
   };
 }
 
-function buildReaderContentCss(mode: ReaderMode) {
-  const styles = getComputedStyle(document.documentElement);
-  const readerBackground = styles.getPropertyValue("--reader-bg").trim();
-  const readerText = styles.getPropertyValue("--reader-text").trim();
-  const readerHighlight = styles.getPropertyValue("--reader-highlight").trim();
+function getReaderThemeColors(theme: ReadingTheme) {
+  switch (theme) {
+    case "day":
+      return {
+        background: "#faf9f6",
+        text: "#2b2b2b",
+        highlight: "rgba(74, 124, 110, 0.3)",
+      };
+    case "night":
+      return {
+        background: "#1c1c1e",
+        text: "#d8d6d0",
+        highlight: "rgba(74, 124, 110, 0.3)",
+      };
+    case "eye-care":
+      return {
+        background: "#e9efe3",
+        text: "#33361f",
+        highlight: "rgba(74, 124, 110, 0.3)",
+      };
+    case "paper":
+      return {
+        background: "#f1e9d8",
+        text: "#3a2e22",
+        highlight: "rgba(74, 124, 110, 0.3)",
+      };
+  }
+}
+
+function buildReaderContentCss(
+  mode: ReaderMode,
+  readerBackground: string,
+  readerText: string,
+  readerHighlight: string,
+) {
 
   return `
     html, body {
@@ -276,6 +306,11 @@ function buildReaderContentCss(mode: ReaderMode) {
            * via inline styles in contents.columns().
            * We MUST NOT use !important here — it would override
            * EPUB.js inline styles and break column pagination.
+           *
+           * For page margins: max-width on body children uses
+           * column-relative percentages (100% = column width),
+           * so calc(100% - 48px) gives comfortable side padding
+           * matching the scroll-mode reading width.
            */
           body {
             font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
@@ -283,6 +318,13 @@ function buildReaderContentCss(mode: ReaderMode) {
             line-height: 1.9;
             word-break: break-word;
             overflow-wrap: anywhere;
+          }
+
+          body > :not(script):not(style):not(link) {
+            max-width: min(calc(100% - 48px), 920px);
+            margin-left: auto;
+            margin-right: auto;
+            box-sizing: border-box;
           }
 
           body > img,
@@ -718,7 +760,11 @@ export function ReaderPage() {
       return;
     }
 
-    renditionRef.current.themes.default(buildReaderTheme(readingMode));
+    const colors = getReaderThemeColors(readingTheme);
+
+    renditionRef.current.themes.default(
+      buildReaderTheme(readingMode, colors.background, colors.text),
+    );
     renditionRef.current.themes.fontSize(`${readerFontSize}px`);
 
     const activeContents = renditionRef.current.getContents?.();
@@ -730,7 +776,12 @@ export function ReaderPage() {
     contentList.forEach(
       (contents) =>
         void contents.addStylesheetCss(
-          buildReaderContentCss(readingMode),
+          buildReaderContentCss(
+            readingMode,
+            colors.background,
+            colors.text,
+            colors.highlight,
+          ),
           "reader-theme",
         ),
     );
@@ -1041,9 +1092,16 @@ export function ReaderPage() {
         renditionRef.current = rendition;
         bookRef.current = epubBook;
 
+        const themeColors = getReaderThemeColors(readingTheme);
+
         function applyContentStyling(contents: EpubContents) {
           void contents.addStylesheetCss(
-            buildReaderContentCss(readingMode),
+            buildReaderContentCss(
+              readingMode,
+              themeColors.background,
+              themeColors.text,
+              themeColors.highlight,
+            ),
             "reader-theme",
           );
         }
@@ -1282,7 +1340,9 @@ export function ReaderPage() {
           });
         });
 
-        rendition.themes.default(buildReaderTheme(readingMode));
+        rendition.themes.default(
+          buildReaderTheme(readingMode, themeColors.background, themeColors.text),
+        );
         rendition.themes.fontSize(`${readerFontSizeRef.current}px`);
 
         const lastHrefChapter = findChapterByHref(
@@ -1493,14 +1553,11 @@ export function ReaderPage() {
           key === "ArrowRight"
         ) {
           event.preventDefault();
-          const activeContents = renditionRef.current?.getContents?.();
-          const contentList = activeContents
-            ? Array.isArray(activeContents)
-              ? activeContents
-              : [activeContents]
-            : [];
-          const contents = contentList[0];
-          if (contents) {
+          // EPUB.js scroll mode uses the stage container for scrolling,
+          // not the iframe window (which expands to full content height).
+          const scrollContainer =
+            containerRef.current?.querySelector(".epub-container");
+          if (scrollContainer) {
             const deltaY =
               key === "ArrowUp"
                 ? -SCROLL_STEP
@@ -1513,7 +1570,7 @@ export function ReaderPage() {
                 : key === "ArrowRight"
                   ? SCROLL_STEP
                   : 0;
-            contents.window.scrollBy(deltaX, deltaY);
+            scrollContainer.scrollBy(deltaX, deltaY);
           }
         }
       }
