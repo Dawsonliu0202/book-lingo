@@ -27,7 +27,8 @@ export function ReaderChapterSidebar({
     <Sheet
       open={open}
       side="left"
-      className="block w-[260px] border-ui-border bg-ui-surface"
+      onClose={onClose}
+      className="block w-[260px]"
     >
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center justify-between px-4 py-4">

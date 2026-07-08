@@ -6,6 +6,7 @@ interface SheetProps {
   children: ReactNode;
   className?: string;
   side?: "left" | "right";
+  onClose?: () => void;
 }
 
 export function Sheet({
@@ -13,22 +14,39 @@ export function Sheet({
   children,
   className,
   side = "right",
+  onClose,
 }: SheetProps) {
   return (
-    <aside
-      className={cn(
-        "hidden h-full min-w-0 flex-shrink-0 overflow-hidden bg-ui-surface transition-[max-width,opacity,border] duration-200 lg:block",
-        side === "left"
-          ? open
-            ? "max-w-[340px] border-r border-ui-border opacity-100"
-            : "pointer-events-none max-w-0 border-r-0 opacity-0"
-          : open
-            ? "max-w-[340px] border-l border-ui-border opacity-100"
-            : "pointer-events-none max-w-0 border-l-0 opacity-0",
-        className,
-      )}
-    >
-      {children}
-    </aside>
+    <>
+      {/* Backdrop overlay — click to close */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] transition-opacity duration-200",
+          open
+            ? "opacity-100"
+            : "pointer-events-none opacity-0",
+        )}
+        onClick={onClose}
+      />
+
+      {/* Sidebar panel — slides in from left or right */}
+      <aside
+        className={cn(
+          "fixed top-0 z-50 h-full overflow-hidden bg-ui-surface shadow-lg transition-transform duration-200 ease-out",
+          side === "left" ? "left-0 border-r border-ui-border" : "right-0 border-l border-ui-border",
+          side === "left"
+            ? open
+              ? "translate-x-0"
+              : "-translate-x-full"
+            : open
+              ? "translate-x-0"
+              : "translate-x-full",
+          className,
+        )}
+      >
+        {children}
+      </aside>
+    </>
   );
 }

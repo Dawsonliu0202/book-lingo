@@ -50,7 +50,7 @@ export function TranslationSidebar() {
   }
 
   return (
-    <Sheet open={Boolean(sidebarSelection)} className="w-[330px]">
+    <Sheet open={Boolean(sidebarSelection)} onClose={closeSidebar} className="w-[330px]">
       <div className="flex h-full min-h-0 w-[330px] flex-col px-5 py-5">
         {sidebarSelection ? (
           <div className="flex h-full min-h-0 flex-col">

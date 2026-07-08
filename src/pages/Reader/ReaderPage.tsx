@@ -241,16 +241,6 @@ function buildReaderContentCss(mode: ReaderMode) {
     html, body {
       background: ${readerBackground};
       color: ${readerText};
-      ${mode === "paginated" ? "overflow: hidden;" : ""}
-    }
-
-    body {
-      box-sizing: border-box;
-      font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-      font-size: 19px;
-      line-height: 1.9;
-      word-break: break-word;
-      overflow-wrap: anywhere;
     }
 
     ${
@@ -261,6 +251,12 @@ function buildReaderContentCss(mode: ReaderMode) {
             width: 100% !important;
             max-width: none !important;
             padding: 96px 0 140px !important;
+            box-sizing: border-box;
+            font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+            font-size: 19px;
+            line-height: 1.9;
+            word-break: break-word;
+            overflow-wrap: anywhere;
           }
 
           body > :not(script):not(style):not(link) {
@@ -274,17 +270,19 @@ function buildReaderContentCss(mode: ReaderMode) {
           }
         `
         : `
+          /*
+           * Paginated mode: EPUB.js controls body layout properties
+           * (width, height, margin, padding, overflow, column-*)
+           * via inline styles in contents.columns().
+           * We MUST NOT use !important here — it would override
+           * EPUB.js inline styles and break column pagination.
+           */
           body {
-            padding-top: 72px !important;
-            padding-bottom: 96px !important;
-          }
-
-          body > :not(script):not(style):not(link) {
-            width: min(calc(100% - 48px), 920px) !important;
-            max-width: 920px !important;
-            margin-left: auto !important;
-            margin-right: auto !important;
-            box-sizing: border-box;
+            font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+            font-size: 19px;
+            line-height: 1.9;
+            word-break: break-word;
+            overflow-wrap: anywhere;
           }
 
           body > img,
@@ -292,6 +290,7 @@ function buildReaderContentCss(mode: ReaderMode) {
           body > video,
           body > canvas {
             display: block;
+            max-width: 100%;
           }
         `
     }
