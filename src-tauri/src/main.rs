@@ -5,31 +5,69 @@ mod db;
 mod epub_module;
 mod error;
 mod language_provider;
+mod logging;
 mod models;
 mod review_module;
 mod state;
 mod vocab_module;
 
+use log::LevelFilter;
+use serde_json::json;
 use tauri::Manager;
+use tauri_plugin_log::{Target, TargetKind};
 
 use crate::state::AppState;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(if cfg!(debug_assertions) {
+                    LevelFilter::Debug
+                } else {
+                    LevelFilter::Info
+                })
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::LogDir {
+                        file_name: Some("booklingo".into()),
+                    }),
+                    Target::new(TargetKind::Webview),
+                ])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            crate::logging::info("main", "app.setup.start", json!({}));
             let app_handle = app.handle().clone();
             let state = tauri::async_runtime::block_on(AppState::initialize(&app_handle))
                 .expect("failed to initialize application state");
             let bootstrap_state = state.clone();
 
+            crate::logging::info(
+                "main",
+                "app.state.initialized",
+                json!({
+                    "booksDir": state.books_dir,
+                    "coversDir": state.covers_dir,
+                    "exportsDir": state.exports_dir,
+                }),
+            );
             app.manage(state);
 
             tauri::async_runtime::spawn(async move {
+                crate::logging::info("main", "dictionary.bootstrap.spawned", json!({}));
                 if let Err(error) =
                     language_provider::dict_loader::bootstrap_dictionary(&app_handle, &bootstrap_state).await
                 {
-                    eprintln!("dictionary bootstrap failed: {} - {}", error.code, error.message);
+                    crate::logging::error(
+                        "main",
+                        "dictionary.bootstrap.failed",
+                        json!({
+                            "code": error.code,
+                            "message": error.message,
+                        }),
+                    );
                 }
             });
 
@@ -37,6 +75,7 @@ fn main() {
                 let _ = window.show();
             }
 
+            crate::logging::info("main", "app.setup.completed", json!({}));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

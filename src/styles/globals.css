@@ -32,3 +32,139 @@
   }
 }
 
+@layer components {
+  .reader-style-popover {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.98);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease;
+  }
+
+  .reader-style-popover-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+  }
+
+  .reader-epub-host,
+  .reader-epub-host > div {
+    height: 100%;
+    width: 100%;
+  }
+
+  .reader-epub-host iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+  }
+
+  .reader-page-nav-btn {
+    position: absolute;
+    top: 50%;
+    z-index: 22;
+    display: flex;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid var(--ui-border);
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--ui-text-secondary);
+    box-shadow: var(--shadow-float);
+    opacity: 0;
+    transform: translateY(-50%);
+    transition:
+      opacity 0.2s ease,
+      background 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .reader-page-nav-btn.prev {
+    left: 14px;
+  }
+
+  .reader-page-nav-btn.next {
+    right: 14px;
+  }
+
+  .reader-page-nav-btn:hover {
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent);
+  }
+
+  .reader-page-nav-btn.disabled {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
+  .reader-viewport.is-paginated:hover .reader-page-nav-btn:not(.disabled) {
+    opacity: 1;
+  }
+
+  @keyframes reader-pg-slide-next {
+    from {
+      opacity: 0;
+      transform: translateX(22px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes reader-pg-slide-prev {
+    from {
+      opacity: 0;
+      transform: translateX(-22px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes reader-pg-flip-next {
+    from {
+      opacity: 0.35;
+      transform: rotateY(-10deg) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: rotateY(0) scale(1);
+    }
+  }
+
+  @keyframes reader-pg-flip-prev {
+    from {
+      opacity: 0.35;
+      transform: rotateY(10deg) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: rotateY(0) scale(1);
+    }
+  }
+
+  .reader-anim-slide-next {
+    animation: reader-pg-slide-next 0.26s ease;
+  }
+
+  .reader-anim-slide-prev {
+    animation: reader-pg-slide-prev 0.26s ease;
+  }
+
+  .reader-anim-flip-next {
+    transform-origin: right center;
+    animation: reader-pg-flip-next 0.3s ease;
+  }
+
+  .reader-anim-flip-prev {
+    transform-origin: left center;
+    animation: reader-pg-flip-prev 0.3s ease;
+  }
+}

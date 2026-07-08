@@ -1,62 +1,222 @@
-import { ChevronLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ChevronLeft, Menu } from "lucide-react";
 import { ThemeSwitcher } from "@/components/app/ThemeSwitcher";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/uiStore";
-import type { ChapterMeta } from "@/types/book";
+import type {
+  PageTurnAnimation,
+  ReaderMode,
+} from "@/types/settings";
 
 interface ReaderToolbarProps {
-  title: string;
-  chapters: ChapterMeta[];
-  currentChapterId: number | null;
-  onChapterChange: (chapterId: number) => void;
+  bookTitle: string;
+  chapterTitle: string;
+  hasChapters: boolean;
+  chapterSidebarOpen: boolean;
+  stylePopoverOpen: boolean;
+  readingMode: ReaderMode;
+  pageAnimation: PageTurnAnimation;
+  visible: boolean;
+  onCloseStylePopover: () => void;
+  onToggleChapterSidebar: () => void;
+  onToggleStylePopover: () => void;
+  onSetPageAnimation: (animation: PageTurnAnimation) => void;
+  onSetReadingMode: (mode: ReaderMode) => void;
 }
 
+const readingModes: Array<{ value: ReaderMode; label: string }> = [
+  { value: "scroll", label: "滚动阅读" },
+  { value: "paginated", label: "分页阅读" },
+];
+
+const animations: Array<{ value: PageTurnAnimation; label: string }> = [
+  { value: "none", label: "无" },
+  { value: "slide", label: "滑动" },
+  { value: "flip", label: "仿真翻页" },
+];
+
 export function ReaderToolbar({
-  title,
-  chapters,
-  currentChapterId,
-  onChapterChange,
+  bookTitle,
+  chapterTitle,
+  hasChapters,
+  chapterSidebarOpen,
+  stylePopoverOpen,
+  readingMode,
+  pageAnimation,
+  visible,
+  onCloseStylePopover,
+  onToggleChapterSidebar,
+  onToggleStylePopover,
+  onSetPageAnimation,
+  onSetReadingMode,
 }: ReaderToolbarProps) {
   const readingTheme = useUiStore((state) => state.readingTheme);
   const setReadingTheme = useUiStore((state) => state.setReadingTheme);
   const readerFontSize = useUiStore((state) => state.readerFontSize);
   const setReaderFontSize = useUiStore((state) => state.setReaderFontSize);
   const setCurrentPage = useUiStore((state) => state.setCurrentPage);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!stylePopoverOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!popoverRef.current?.contains(event.target as Node)) {
+        onCloseStylePopover();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [onCloseStylePopover, stylePopoverOpen]);
 
   return (
-    <div className="flex flex-col gap-4 border-b border-ui-border bg-ui-surface px-6 py-4 xl:flex-row xl:items-center xl:justify-between">
-      <div className="flex min-w-0 items-center gap-3">
-        <Button variant="ghost" onClick={() => setCurrentPage("shelf")}>
-          <ChevronLeft className="h-4 w-4" />
-          返回
-        </Button>
-        <span className="truncate text-sm text-ui-text-secondary">{title}</span>
+    <div
+      className={cn(
+        "absolute left-0 right-0 top-0 z-30 flex items-center gap-3 border-b border-ui-border bg-white/82 px-6 py-[14px] text-[13px] backdrop-blur-md transition duration-300",
+        visible
+          ? "pointer-events-auto translate-y-0 opacity-100"
+          : "pointer-events-none -translate-y-2 opacity-0",
+      )}
+    >
+      <button
+        aria-label="目录"
+        className={cn(
+          "flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-[7px] border border-ui-border bg-ui-bg text-ui-text-secondary transition",
+          hasChapters
+            ? chapterSidebarOpen
+              ? "border-transparent bg-ui-accent-soft text-ui-accent"
+              : "hover:border-transparent hover:bg-ui-accent-soft hover:text-ui-accent"
+            : "cursor-not-allowed opacity-45",
+        )}
+        disabled={!hasChapters}
+        onClick={onToggleChapterSidebar}
+      >
+        <Menu className="h-4 w-4" strokeWidth={1.8} />
+      </button>
+
+      <button
+        className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-ui-text-secondary transition hover:bg-ui-accent-soft hover:text-ui-accent"
+        onClick={() => setCurrentPage("shelf")}
+      >
+        <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+        书架
+      </button>
+
+      <div className="min-w-0 flex-1 text-ui-text-secondary">
+        <span className="truncate">
+          <b className="font-semibold text-ui-text-primary">{bookTitle}</b>
+          {" · "}
+          {chapterTitle}
+        </span>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <ThemeSwitcher currentTheme={readingTheme} onThemeChange={setReadingTheme} />
-        <div className="flex items-center gap-2 rounded-lg border border-ui-border bg-ui-bg px-2 py-1">
-          <Button className="h-7 w-7 rounded-md p-0" variant="ghost" onClick={() => setReaderFontSize(readerFontSize - 1)}>
-            A-
-          </Button>
-          <span className="w-10 text-center text-xs text-ui-text-secondary">
-            {readerFontSize}px
-          </span>
-          <Button className="h-7 w-7 rounded-md p-0" variant="ghost" onClick={() => setReaderFontSize(readerFontSize + 1)}>
-            A+
-          </Button>
-        </div>
-        <select
-          className="max-w-[320px] rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm text-ui-text-primary"
-          disabled={chapters.length === 0}
-          value={currentChapterId ?? ""}
-          onChange={(event) => onChapterChange(Number(event.target.value))}
+
+      <div ref={popoverRef} className="relative">
+        <button
+          aria-label="样式设置"
+          className={cn(
+            "flex h-[30px] w-[30px] items-center justify-center rounded-[7px] border border-ui-border bg-ui-bg text-ui-text-secondary transition",
+            stylePopoverOpen
+              ? "border-transparent bg-ui-accent-soft text-ui-accent"
+              : "hover:border-transparent hover:bg-ui-accent-soft hover:text-ui-accent",
+          )}
+          onClick={onToggleStylePopover}
         >
-          {chapters.map((chapter) => (
-            <option key={chapter.id} value={chapter.id}>
-              {chapter.orderIndex + 1}. {chapter.title}
-            </option>
-          ))}
-        </select>
+          <span className="font-reading text-[13px] font-bold leading-none">Aa</span>
+        </button>
+
+        <div
+          className={cn(
+            "reader-style-popover absolute right-0 top-[calc(100%+8px)] w-[270px] rounded-[10px] border border-ui-border bg-ui-surface p-4 shadow-[0_10px_30px_rgba(0,0,0,0.14)]",
+            stylePopoverOpen && "reader-style-popover-open",
+          )}
+        >
+          <section className="mb-4">
+            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+              阅读主题
+            </p>
+            <ThemeSwitcher
+              className="w-full justify-between"
+              currentTheme={readingTheme}
+              onThemeChange={setReadingTheme}
+            />
+          </section>
+
+          <section className="mb-4">
+            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+              字号
+            </p>
+            <div className="flex w-full items-center overflow-hidden rounded-lg border border-ui-border bg-ui-bg">
+              <button
+                className="flex h-[26px] flex-1 items-center justify-center text-xs text-ui-text-secondary transition hover:bg-ui-accent-soft hover:text-ui-accent"
+                onClick={() => setReaderFontSize(readerFontSize - 1)}
+              >
+                A-
+              </button>
+              <span className="flex h-[26px] w-[48px] items-center justify-center border-x border-ui-border font-mono text-[11.5px] text-ui-text-secondary">
+                {readerFontSize}px
+              </span>
+              <button
+                className="flex h-[26px] flex-1 items-center justify-center text-xs text-ui-text-secondary transition hover:bg-ui-accent-soft hover:text-ui-accent"
+                onClick={() => setReaderFontSize(readerFontSize + 1)}
+              >
+                A+
+              </button>
+            </div>
+          </section>
+
+          <section className="mb-4">
+            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+              阅读模式
+            </p>
+            <div className="flex gap-0.5 rounded-lg border border-ui-border bg-ui-bg p-0.5">
+              {readingModes.map((mode) => (
+                <button
+                  key={mode.value}
+                  className={cn(
+                    "flex-1 rounded-md px-1 py-[7px] text-xs text-ui-text-secondary transition",
+                    readingMode === mode.value
+                      ? "bg-ui-surface font-semibold text-ui-accent shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                      : "hover:text-ui-text-primary",
+                  )}
+                  onClick={() => onSetReadingMode(mode.value)}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section
+            className={cn(
+              readingMode === "scroll" && "pointer-events-none opacity-40",
+            )}
+          >
+            <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+              翻页动画
+            </p>
+            <div className="flex gap-0.5 rounded-lg border border-ui-border bg-ui-bg p-0.5">
+              {animations.map((animation) => (
+                <button
+                  key={animation.value}
+                  className={cn(
+                    "flex-1 rounded-md px-1 py-[7px] text-xs text-ui-text-secondary transition",
+                    pageAnimation === animation.value
+                      ? "bg-ui-surface font-semibold text-ui-accent shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                      : "hover:text-ui-text-primary",
+                  )}
+                  onClick={() => onSetPageAnimation(animation.value)}
+                >
+                  {animation.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

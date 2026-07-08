@@ -1,3 +1,4 @@
+use serde_json::json;
 use sqlx::{QueryBuilder, Sqlite};
 use tauri::State;
 
@@ -15,6 +16,16 @@ pub async fn add_vocab(
     state: State<'_, AppState>,
     params: AddVocabParams,
 ) -> AppResult<VocabEntry> {
+    crate::logging::info(
+        "vocab_commands",
+        "add_vocab.start",
+        json!({
+            "word": params.word,
+            "language": params.language,
+            "sourceBookId": params.source_book_id,
+            "sourceChapterId": params.source_chapter_id,
+        }),
+    );
     if params.word.trim().is_empty() || params.definition.trim().is_empty() {
         return Err(AppError::validation("word and definition are required"));
     }
@@ -61,7 +72,16 @@ pub async fn add_vocab(
     .fetch_one(&state.db)
     .await?;
 
-    Ok(map_vocab_row(row))
+    let entry = map_vocab_row(row);
+    crate::logging::info(
+        "vocab_commands",
+        "add_vocab.completed",
+        json!({
+            "vocabId": entry.id,
+            "word": entry.word,
+        }),
+    );
+    Ok(entry)
 }
 
 #[tauri::command]
@@ -70,6 +90,17 @@ pub async fn list_vocab(
     params: Option<ListVocabParams>,
 ) -> AppResult<Vec<VocabEntry>> {
     let params = params.unwrap_or_default();
+    crate::logging::debug(
+        "vocab_commands",
+        "list_vocab.start",
+        json!({
+            "search": params.search,
+            "tagFilter": params.tag_filter,
+            "bookIdFilter": params.book_id_filter,
+            "sortBy": params.sort_by,
+            "order": params.order,
+        }),
+    );
     let sort_column = match params.sort_by.as_deref() {
         Some("word") => "word",
         _ => "created_at",
@@ -124,7 +155,13 @@ pub async fn list_vocab(
         .fetch_all(&state.db)
         .await?;
 
-    Ok(rows.into_iter().map(map_vocab_row).collect())
+    let entries = rows.into_iter().map(map_vocab_row).collect::<Vec<_>>();
+    crate::logging::debug(
+        "vocab_commands",
+        "list_vocab.completed",
+        json!({ "count": entries.len() }),
+    );
+    Ok(entries)
 }
 
 #[tauri::command]
@@ -132,6 +169,11 @@ pub async fn update_vocab(
     state: State<'_, AppState>,
     params: UpdateVocabParams,
 ) -> AppResult<VocabEntry> {
+    crate::logging::info(
+        "vocab_commands",
+        "update_vocab.start",
+        json!({ "id": params.id }),
+    );
     let current = sqlx::query_as::<_, DbVocabEntry>(
         "SELECT id, word, language, phonetic, definition, user_note, context_sentence, source_book_id, source_chapter_id, created_at, tags FROM vocab_entries WHERE id = ?",
     )
@@ -167,7 +209,16 @@ pub async fn update_vocab(
     .fetch_one(&state.db)
     .await?;
 
-    Ok(map_vocab_row(updated))
+    let entry = map_vocab_row(updated);
+    crate::logging::info(
+        "vocab_commands",
+        "update_vocab.completed",
+        json!({
+            "id": entry.id,
+            "word": entry.word,
+        }),
+    );
+    Ok(entry)
 }
 
 #[tauri::command]
@@ -175,10 +226,20 @@ pub async fn delete_vocab(
     state: State<'_, AppState>,
     params: DeleteVocabParams,
 ) -> AppResult<()> {
+    crate::logging::info(
+        "vocab_commands",
+        "delete_vocab.start",
+        json!({ "id": params.id }),
+    );
     sqlx::query("DELETE FROM vocab_entries WHERE id = ?")
         .bind(params.id)
         .execute(&state.db)
         .await?;
+    crate::logging::info(
+        "vocab_commands",
+        "delete_vocab.completed",
+        json!({ "id": params.id }),
+    );
     Ok(())
 }
 
@@ -187,6 +248,14 @@ pub async fn export_vocab(
     state: State<'_, AppState>,
     params: ExportVocabParams,
 ) -> AppResult<ExportResult> {
+    crate::logging::info(
+        "vocab_commands",
+        "export_vocab.start",
+        json!({
+            "format": params.format,
+            "vocabIds": params.vocab_ids.as_ref().map(|items| items.len()),
+        }),
+    );
     let rows = if let Some(ids) = params.vocab_ids.filter(|items| !items.is_empty()) {
         let mut builder: QueryBuilder<'_, Sqlite> = QueryBuilder::new(
             "SELECT id, word, language, phonetic, definition, user_note, context_sentence, source_book_id, source_chapter_id, created_at, tags FROM vocab_entries WHERE id IN (",
@@ -247,7 +316,17 @@ pub async fn export_vocab(
 
     tokio::fs::write(&file_path, content).await?;
 
-    Ok(ExportResult {
+    let result = ExportResult {
         file_path: file_path.to_string_lossy().to_string(),
-    })
+    };
+    crate::logging::info(
+        "vocab_commands",
+        "export_vocab.completed",
+        json!({
+            "format": params.format,
+            "count": vocab.len(),
+            "filePath": result.file_path,
+        }),
+    );
+    Ok(result)
 }

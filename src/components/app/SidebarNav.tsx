@@ -15,16 +15,16 @@ export function SidebarNav() {
   const setCurrentPage = useUiStore((state) => state.setCurrentPage);
 
   return (
-    <aside className="hidden w-[72px] flex-shrink-0 border-r border-ui-border bg-ui-surface md:flex md:flex-col md:items-center md:px-3 md:py-5">
-      <div className="mb-5 flex h-9 w-9 items-center justify-center rounded-lg bg-ui-accent text-sm font-bold text-white">
+    <aside className="hidden w-[68px] flex-shrink-0 border-r border-ui-border bg-ui-surface md:flex md:flex-col md:items-center md:px-0 md:py-5">
+      <div className="mb-4 flex h-8 w-8 items-center justify-center rounded-lg bg-ui-accent text-sm font-bold text-white">
         读
       </div>
-      <div className="flex flex-1 flex-col gap-2">
+      <div className="flex flex-1 flex-col items-center gap-2">
         {navItems.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-lg text-ui-text-secondary transition",
+              "flex h-11 w-11 flex-col items-center justify-center rounded-lg text-ui-text-secondary transition",
               currentPage === id
                 ? "bg-ui-accent-soft text-ui-accent"
                 : "hover:bg-ui-accent-soft hover:text-ui-accent",
@@ -33,10 +33,10 @@ export function SidebarNav() {
             onClick={() => setCurrentPage(id)}
           >
             <Icon className="h-5 w-5" />
+            <span className="mt-0.5 text-[9px] leading-none">{label}</span>
           </button>
         ))}
       </div>
     </aside>
   );
 }
-

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Serialize;
+use serde_json::json;
 use sqlx::{QueryBuilder, Sqlite};
 use tauri::{AppHandle, Emitter};
 
@@ -158,13 +159,38 @@ async fn emit_done(app: &AppHandle, total_entries: i64) {
 
 pub async fn bootstrap_dictionary(app: &AppHandle, state: &AppState) -> AppResult<()> {
     let (ready, existing_count) = dictionary_state(state).await?;
+    crate::logging::info(
+        "dict_loader",
+        "bootstrap.start",
+        json!({
+            "ready": ready,
+            "existingCount": existing_count,
+            "resourcePath": state.dict_resource_path,
+        }),
+    );
 
     if ready {
+        crate::logging::info(
+            "dict_loader",
+            "bootstrap.skipped",
+            json!({
+                "reason": "dictionary-already-ready",
+                "existingCount": existing_count,
+            }),
+        );
         emit_done(app, existing_count).await;
         return Ok(());
     }
 
     let total = count_csv_records(&state.dict_resource_path)?;
+    crate::logging::info(
+        "dict_loader",
+        "bootstrap.rebuild",
+        json!({
+            "total": total,
+            "signature": state.dict_resource_signature,
+        }),
+    );
     let _ = app.emit(
         "dict-import-progress",
         DictImportProgress {
@@ -200,6 +226,16 @@ pub async fn bootstrap_dictionary(app: &AppHandle, state: &AppState) -> AppResul
             flush_batch(&mut tx, &batch).await?;
             imported += batch.len();
             batch.clear();
+            if imported % (IMPORT_BATCH_SIZE * 25) == 0 || imported == total {
+                crate::logging::debug(
+                    "dict_loader",
+                    "bootstrap.progress",
+                    json!({
+                        "imported": imported,
+                        "total": total,
+                    }),
+                );
+            }
             let _ = app.emit("dict-import-progress", DictImportProgress { imported, total });
         }
     }
@@ -207,6 +243,14 @@ pub async fn bootstrap_dictionary(app: &AppHandle, state: &AppState) -> AppResul
     if !batch.is_empty() {
         flush_batch(&mut tx, &batch).await?;
         imported += batch.len();
+        crate::logging::debug(
+            "dict_loader",
+            "bootstrap.progress",
+            json!({
+                "imported": imported,
+                "total": total,
+            }),
+        );
         let _ = app.emit("dict-import-progress", DictImportProgress { imported, total });
     }
 
@@ -227,6 +271,14 @@ pub async fn bootstrap_dictionary(app: &AppHandle, state: &AppState) -> AppResul
     let total_entries: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dictionary_cache")
         .fetch_one(&state.db)
         .await?;
+    crate::logging::info(
+        "dict_loader",
+        "bootstrap.completed",
+        json!({
+            "totalEntries": total_entries,
+            "imported": imported,
+        }),
+    );
     emit_done(app, total_entries).await;
 
     Ok(())

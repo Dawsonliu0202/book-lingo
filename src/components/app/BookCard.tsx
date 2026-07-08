@@ -1,7 +1,6 @@
 import { Play, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { toAssetUrl } from "@/lib/tauriApi";
+import { cn } from "@/lib/utils";
 import type { BookMeta } from "@/types/book";
 
 interface BookCardProps {
@@ -17,6 +16,10 @@ const statusLabels: Record<BookMeta["status"], string> = {
   reading: "阅读中",
   finished: "已读完",
 };
+
+function formatProgress(progressPercent: number) {
+  return `${Math.round(Math.max(0, Math.min(1, progressPercent)) * 100)}%`;
+}
 
 function formatTimestamp(timestamp: number | null) {
   if (!timestamp) {
@@ -34,47 +37,75 @@ function formatTimestamp(timestamp: number | null) {
 export function BookCard({ book, onOpen, onDelete }: BookCardProps) {
   const coverColor = coverPalette[book.id % coverPalette.length];
   const coverUrl = toAssetUrl(book.coverPath);
+  const progressPercent = Math.max(0, Math.min(1, book.progressPercent));
+  const progressLabel = formatProgress(progressPercent);
 
   return (
-    <Card className="group overflow-hidden border-none bg-transparent shadow-none">
+    <article className="group relative">
       <div className="relative">
         {coverUrl ? (
-          <div className="mb-3 h-56 overflow-hidden rounded-md shadow-float">
+          <button
+            className="mb-3 block h-[210px] w-full overflow-hidden rounded-[6px] shadow-float transition-transform duration-200 group-hover:-translate-y-0.5"
+            onClick={() => onOpen?.(book)}
+          >
             <img
               alt={`${book.title} 封面`}
               className="h-full w-full object-cover"
               src={coverUrl}
             />
-          </div>
+          </button>
         ) : (
-          <div
-            className="mb-3 flex h-56 items-end rounded-md p-4 text-sm font-semibold text-white shadow-float"
+          <button
+            className="mb-3 flex h-[210px] w-full items-end rounded-[6px] p-4 text-left text-sm font-semibold leading-6 text-white shadow-float transition-transform duration-200 group-hover:-translate-y-0.5"
             style={{ background: coverColor }}
+            onClick={() => onOpen?.(book)}
           >
             {book.title}
-          </div>
+          </button>
         )}
-        <div className="absolute right-2 top-2 hidden gap-2 group-hover:flex">
-          <Button className="h-9 w-9 rounded-md p-0" variant="primary" onClick={() => onOpen?.(book)}>
+        <div className="absolute right-2 top-2 hidden gap-1 group-hover:flex">
+          <button
+            aria-label={`继续阅读 ${book.title}`}
+            className="flex h-[26px] w-[26px] items-center justify-center rounded-md bg-black/45 text-white transition hover:bg-black/60"
+            onClick={() => onOpen?.(book)}
+          >
             <Play className="h-4 w-4" />
-          </Button>
-          <Button
-            className="h-9 w-9 rounded-md p-0"
-            variant="destructive"
+          </button>
+          <button
+            aria-label={`删除 ${book.title}`}
+            className="flex h-[26px] w-[26px] items-center justify-center rounded-md bg-black/45 text-white transition hover:bg-black/60"
             onClick={() => onDelete?.(book)}
           >
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </button>
         </div>
       </div>
-      <div className="space-y-2">
-        <h3 className="truncate text-sm font-semibold">{book.title}</h3>
-        <p className="text-sm text-ui-text-secondary">{book.author ?? "未知作者"}</p>
-        <div className="space-y-1 text-xs text-ui-text-secondary">
-          <p>{statusLabels[book.status]} · {book.totalChapters} 章</p>
-          <p>最近阅读：{formatTimestamp(book.lastReadAt)}</p>
+      <div className="space-y-1">
+        <h3 className="truncate text-[13px] font-semibold">{book.title}</h3>
+        <p className="text-xs text-ui-text-secondary">
+          {book.author ?? "未知作者"}
+        </p>
+        <div className="pt-1">
+          <div className="h-[3px] overflow-hidden rounded-full bg-ui-border">
+            <div
+              className={cn(
+                "h-full rounded-full bg-ui-accent transition-[width] duration-300",
+                progressPercent === 0 && "bg-ui-border",
+              )}
+              style={{ width: `${progressPercent * 100}%` }}
+            />
+          </div>
         </div>
+        <div className="flex items-center justify-between pt-1 text-[11px] text-ui-text-secondary">
+          <span>
+            {statusLabels[book.status]} · {book.totalChapters} 章
+          </span>
+          <span>{progressLabel}</span>
+        </div>
+        <p className="text-[11px] text-ui-text-secondary">
+          最近阅读：{formatTimestamp(book.lastReadAt)}
+        </p>
       </div>
-    </Card>
+    </article>
   );
 }

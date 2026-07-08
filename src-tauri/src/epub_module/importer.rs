@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{AppResult, ErrorKind};
 use crate::models::book::{BookMeta, ImportBookParams};
 use crate::state::AppState;
+use serde_json::json;
 
 use super::parser::{self, ParsedCover};
 
@@ -58,11 +59,27 @@ async fn cleanup_file(path: &Path) {
 
 pub async fn import_book(state: &AppState, params: ImportBookParams) -> AppResult<BookMeta> {
     let source_path = PathBuf::from(&params.file_path);
+    crate::logging::info(
+        "epub_importer",
+        "import.start",
+        json!({ "filePath": params.file_path }),
+    );
     if !source_path.exists() {
         return Err(ErrorKind::FileNotFound(params.file_path).into());
     }
 
     let parsed = parser::parse_epub_metadata(&source_path)?;
+    crate::logging::info(
+        "epub_importer",
+        "import.metadata_parsed",
+        json!({
+            "title": parsed.title,
+            "author": parsed.author,
+            "language": parsed.language,
+            "chapters": parsed.chapters.len(),
+            "hasCover": parsed.cover.is_some(),
+        }),
+    );
     let imported_at = chrono::Utc::now().timestamp();
     let target_path = destination_path(&state.books_dir, &parsed.title, imported_at);
 
@@ -79,11 +96,11 @@ pub async fn import_book(state: &AppState, params: ImportBookParams) -> AppResul
         }
     };
 
-    let db_result = async {
+    let db_result: AppResult<BookMeta> = async {
         let mut tx = state.db.begin().await?;
         let insert = sqlx::query(
-            "INSERT INTO books(title, author, language, cover_path, file_path, imported_at, last_read_at, last_position, total_chapters, status)
-             VALUES(?, ?, ?, ?, ?, ?, NULL, NULL, ?, 'unread')",
+            "INSERT INTO books(title, author, language, cover_path, file_path, imported_at, last_read_at, last_position, last_href, total_chapters, status)
+             VALUES(?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 'unread')",
         )
         .bind(&parsed.title)
         .bind(&parsed.author)
@@ -119,19 +136,42 @@ pub async fn import_book(state: &AppState, params: ImportBookParams) -> AppResul
             imported_at,
             last_read_at: None,
             last_position: None,
+            last_href: None,
             total_chapters: parsed.chapters.len() as i64,
+            progress_percent: 0.0,
             status: "unread".to_string(),
         })
     }
     .await;
 
     match db_result {
-        Ok(book) => Ok(book),
+        Ok(book) => {
+            crate::logging::info(
+                "epub_importer",
+                "import.completed",
+                json!({
+                    "bookId": book.id,
+                    "title": book.title,
+                    "coverPath": book.cover_path,
+                    "chapters": book.total_chapters,
+                }),
+            );
+            Ok(book)
+        }
         Err(error) => {
             cleanup_file(&target_path).await;
             if let Some(cover_path) = &cover_path {
                 cleanup_file(Path::new(cover_path)).await;
             }
+            crate::logging::error(
+                "epub_importer",
+                "import.failed",
+                json!({
+                    "sourcePath": &source_path,
+                    "message": &error.message,
+                    "code": &error.code,
+                }),
+            );
             Err(error)
         }
     }

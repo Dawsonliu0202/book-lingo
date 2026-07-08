@@ -1,6 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { BookGrid } from "@/components/app/BookGrid";
-import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toUserMessage } from "@/lib/errorMessages";
@@ -101,43 +100,41 @@ export function ShelfPage() {
 
   return (
     <section className="flex h-screen flex-col overflow-hidden">
-      <PageHeader
-        left={
-          <>
-            <Input
-              className="w-full min-w-[220px] lg:w-[260px]"
-              placeholder="搜索书名或作者..."
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-            />
-            <select
-              className="rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm text-ui-text-primary"
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as NonNullable<ListBooksParams["sortBy"]>)}
-            >
-              <option value="lastReadAt">排序：最近阅读</option>
-              <option value="importedAt">排序：最近导入</option>
-              <option value="title">排序：书名</option>
-              <option value="author">排序：作者</option>
-            </select>
-            <select
-              className="rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm text-ui-text-primary"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as ShelfStatusFilter)}
-            >
-              <option value="all">全部状态</option>
-              <option value="unread">未开始</option>
-              <option value="reading">阅读中</option>
-              <option value="finished">已读完</option>
-            </select>
-          </>
-        }
-        right={
-          <Button disabled={importBusy} onClick={() => void handleImport()}>
-            {importBusy ? "导入中..." : "+ 导入 EPUB"}
-          </Button>
-        }
-      />
+      <header className="flex flex-col gap-3 border-b border-ui-border bg-ui-surface px-7 py-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Input
+            className="min-w-[220px] bg-ui-bg lg:w-[220px]"
+            placeholder="搜索书名或作者..."
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          <select
+            className="rounded-lg border border-ui-border bg-transparent px-3 py-2 text-sm text-ui-text-secondary outline-none transition hover:bg-ui-accent-soft hover:text-ui-accent focus:border-ui-accent"
+            value={sortBy}
+            onChange={(event) =>
+              setSortBy(event.target.value as NonNullable<ListBooksParams["sortBy"]>)
+            }
+          >
+            <option value="lastReadAt">排序 · 最近阅读</option>
+            <option value="importedAt">排序 · 最近导入</option>
+            <option value="title">排序 · 书名</option>
+            <option value="author">排序 · 作者</option>
+          </select>
+          <select
+            className="rounded-lg border border-ui-border bg-transparent px-3 py-2 text-sm text-ui-text-secondary outline-none transition hover:bg-ui-accent-soft hover:text-ui-accent focus:border-ui-accent"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as ShelfStatusFilter)}
+          >
+            <option value="all">筛选 · 全部状态</option>
+            <option value="unread">筛选 · 未开始</option>
+            <option value="reading">筛选 · 阅读中</option>
+            <option value="finished">筛选 · 已读完</option>
+          </select>
+        </div>
+        <Button className="self-start xl:self-auto" disabled={importBusy} onClick={() => void handleImport()}>
+          {importBusy ? "导入中..." : "+ 导入 EPUB"}
+        </Button>
+      </header>
       <div className="min-h-0 flex-1 overflow-auto">
         <BookGrid
           books={filteredBooks}

@@ -13,7 +13,9 @@ pub struct BookMeta {
     pub imported_at: i64,
     pub last_read_at: Option<i64>,
     pub last_position: Option<String>,
+    pub last_href: Option<String>,
     pub total_chapters: i64,
+    pub progress_percent: f64,
     pub status: String,
 }
 
@@ -59,6 +61,7 @@ pub struct GetBookDetailParams {
 pub struct UpdateReadingProgressParams {
     pub book_id: i64,
     pub cfi: String,
+    pub href: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

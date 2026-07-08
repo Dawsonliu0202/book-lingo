@@ -13,6 +13,7 @@ async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 csv = "1.4"
 epub = "2.1"
+log = "0.4.33"
 regex = "1.11"
 roxmltree = "0.20"
 rust-stemmers = "1.2"
@@ -22,5 +23,6 @@ sha2 = "0.10"
 sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio-rustls", "macros", "migrate"] }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2.7.1"
+tauri-plugin-log = "2.8.0"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "rt-multi-thread"] }

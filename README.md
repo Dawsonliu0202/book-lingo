@@ -24,6 +24,13 @@ cargo check --manifest-path src-tauri/Cargo.toml
 pnpm tauri dev
 ```
 
+## 日志调试
+
+- 前端统一使用 `src/lib/logger.ts`：`const logger = createLogger("reader")`
+- 后端统一使用 `src-tauri/src/logging.rs`：`crate::logging::info("epub_importer", "import.start", json!({...}))`
+- 开发模式下日志会同时输出到浏览器控制台、Tauri webview 和终端
+- 桌面端日志文件会由 `tauri-plugin-log` 写入应用日志目录，文件名前缀为 `booklingo`
+
 ## 目录概览
 
 ```text

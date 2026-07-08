@@ -1,3 +1,4 @@
+use serde_json::json;
 use sqlx::Row;
 use tauri::State;
 
@@ -9,6 +10,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub async fn get_due_reviews(state: State<'_, AppState>) -> AppResult<Vec<ReviewCard>> {
     let now = chrono::Utc::now().timestamp();
+    crate::logging::debug("review_commands", "get_due_reviews.start", json!({ "now": now }));
     let items = sqlx::query_as::<_, ReviewCard>(
         "SELECT review_records.id as review_id, vocab_entries.id as vocab_id, vocab_entries.word, vocab_entries.definition, vocab_entries.context_sentence, review_records.box_level
          FROM review_records
@@ -20,6 +22,11 @@ pub async fn get_due_reviews(state: State<'_, AppState>) -> AppResult<Vec<Review
     .fetch_all(&state.db)
     .await?;
 
+    crate::logging::debug(
+        "review_commands",
+        "get_due_reviews.completed",
+        json!({ "count": items.len() }),
+    );
     Ok(items)
 }
 
@@ -28,6 +35,14 @@ pub async fn submit_review_result(
     state: State<'_, AppState>,
     params: SubmitReviewResultParams,
 ) -> AppResult<ReviewRecordResult> {
+    crate::logging::info(
+        "review_commands",
+        "submit_review_result.start",
+        json!({
+            "vocabId": params.vocab_id,
+            "remembered": params.remembered,
+        }),
+    );
     let current = sqlx::query_as::<_, DbReviewRecord>(
         "SELECT box_level FROM review_records WHERE vocab_id = ?",
     )
@@ -56,16 +71,27 @@ pub async fn submit_review_result(
     .execute(&state.db)
     .await?;
 
-    Ok(ReviewRecordResult {
+    let result = ReviewRecordResult {
         vocab_id: params.vocab_id,
         box_level,
         next_review_at,
-    })
+    };
+    crate::logging::info(
+        "review_commands",
+        "submit_review_result.completed",
+        json!({
+            "vocabId": result.vocab_id,
+            "boxLevel": result.box_level,
+            "nextReviewAt": result.next_review_at,
+        }),
+    );
+    Ok(result)
 }
 
 #[tauri::command]
 pub async fn get_review_stats(state: State<'_, AppState>) -> AppResult<ReviewStats> {
     let now = chrono::Utc::now().timestamp();
+    crate::logging::debug("review_commands", "get_review_stats.start", json!({ "now": now }));
     let start_of_day = now - (now % 86_400);
 
     let total_vocab_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vocab_entries")
@@ -123,11 +149,21 @@ pub async fn get_review_stats(state: State<'_, AppState>) -> AppResult<ReviewSta
         }
     }
 
-    Ok(ReviewStats {
+    let stats = ReviewStats {
         total_vocab_count,
         due_today_count,
         reviewed_today_count,
         last_7_days_new_vocab,
         last_7_days_accuracy,
-    })
+    };
+    crate::logging::debug(
+        "review_commands",
+        "get_review_stats.completed",
+        json!({
+            "totalVocabCount": stats.total_vocab_count,
+            "dueTodayCount": stats.due_today_count,
+            "reviewedTodayCount": stats.reviewed_today_count,
+        }),
+    );
+    Ok(stats)
 }

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { createLogger } from "@/lib/logger";
 import { getSetting, setSetting } from "@/lib/tauriApi";
 import type { DictEntry } from "@/types/dict";
 import type { ReadingTheme } from "@/types/settings";
@@ -20,6 +21,7 @@ const settingKeys = {
 } as const;
 
 const validThemes = new Set<ReadingTheme>(["day", "night", "eye-care", "paper"]);
+const logger = createLogger("uiStore");
 
 function clampFontSize(size: number) {
   return Math.min(28, Math.max(14, size));
@@ -56,6 +58,7 @@ export const useUiStore = create<UiState>((set) => ({
   sidebarSelection: null,
   sidebarPinned: false,
   hydrateSettings: async () => {
+    logger.info("hydrateSettings.start");
     const [theme, fontSize, onlineTranslateEnabled] = await Promise.allSettled([
       getSetting({ key: settingKeys.readingTheme }),
       getSetting({ key: settingKeys.readerFontSize }),
@@ -81,27 +84,45 @@ export const useUiStore = create<UiState>((set) => ({
       onlineTranslateEnabled: onlineTranslateValue === "true",
       settingsLoaded: true,
     });
+    logger.info("hydrateSettings.completed", {
+      readingTheme: nextTheme,
+      readerFontSize: Number.isFinite(parsedFontSize)
+        ? clampFontSize(parsedFontSize)
+        : 19,
+      onlineTranslateEnabled: onlineTranslateValue === "true",
+    });
   },
-  setCurrentPage: (page) => set({ currentPage: page }),
+  setCurrentPage: (page) => {
+    logger.info("setCurrentPage", { page });
+    set({ currentPage: page });
+  },
   openBook: (bookId) =>
-    set({
-      currentPage: "reader",
-      selectedBookId: bookId,
-      sidebarSelection: null,
-      sidebarPinned: false,
-    }),
+    {
+      logger.info("openBook", { bookId });
+      set({
+        currentPage: "reader",
+        selectedBookId: bookId,
+        sidebarSelection: null,
+        sidebarPinned: false,
+      });
+    },
   clearSelectedBook: () =>
-    set({
-      selectedBookId: null,
-      sidebarSelection: null,
-      sidebarPinned: false,
-    }),
+    {
+      logger.info("clearSelectedBook");
+      set({
+        selectedBookId: null,
+        sidebarSelection: null,
+        sidebarPinned: false,
+      });
+    },
   setReadingTheme: (theme) => {
+    logger.info("setReadingTheme", { theme });
     set({ readingTheme: theme });
     void setSetting({ key: settingKeys.readingTheme, value: theme });
   },
   setReaderFontSize: (size) => {
     const nextSize = clampFontSize(size);
+    logger.info("setReaderFontSize", { requested: size, applied: nextSize });
     set({ readerFontSize: nextSize });
     void setSetting({
       key: settingKeys.readerFontSize,
@@ -109,14 +130,30 @@ export const useUiStore = create<UiState>((set) => ({
     });
   },
   setOnlineTranslateEnabled: (enabled) => {
+    logger.info("setOnlineTranslateEnabled", { enabled });
     set({ onlineTranslateEnabled: enabled });
     void setSetting({
       key: settingKeys.onlineTranslateEnabled,
       value: enabled ? "true" : "false",
     });
   },
-  openSidebar: (selection) => set({ sidebarSelection: selection }),
+  openSidebar: (selection) => {
+    logger.debug("openSidebar", {
+      word: selection.word,
+      sourceBookId: selection.sourceBookId,
+      sourceChapterId: selection.sourceChapterId,
+    });
+    set({ sidebarSelection: selection });
+  },
   closeSidebar: () =>
-    set((state) => (state.sidebarPinned ? state : { sidebarSelection: null })),
-  setSidebarPinned: (pinned) => set({ sidebarPinned: pinned }),
+    set((state) => {
+      if (!state.sidebarPinned) {
+        logger.debug("closeSidebar");
+      }
+      return state.sidebarPinned ? state : { sidebarSelection: null };
+    }),
+  setSidebarPinned: (pinned) => {
+    logger.debug("setSidebarPinned", { pinned });
+    set({ sidebarPinned: pinned });
+  },
 }));

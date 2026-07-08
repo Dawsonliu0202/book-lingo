@@ -16,7 +16,9 @@ export const mockBooks: BookMeta[] = [
     importedAt: 1_720_100_000,
     lastReadAt: 1_720_500_000,
     lastPosition: "epubcfi(/6/2[chap01]!/4/1:0)",
+    lastHref: "chapter_001.xhtml",
     totalChapters: 61,
+    progressPercent: 0.62,
     status: "reading",
   },
   {
@@ -29,7 +31,9 @@ export const mockBooks: BookMeta[] = [
     importedAt: 1_720_200_000,
     lastReadAt: 1_720_300_000,
     lastPosition: "epubcfi(/6/2[chap03]!/4/1:0)",
+    lastHref: "chapter_003.xhtml",
     totalChapters: 24,
+    progressPercent: 0.28,
     status: "reading",
   },
   {
@@ -42,7 +46,9 @@ export const mockBooks: BookMeta[] = [
     importedAt: 1_720_300_000,
     lastReadAt: null,
     lastPosition: null,
+    lastHref: null,
     totalChapters: 24,
+    progressPercent: 0,
     status: "unread",
   },
 ];

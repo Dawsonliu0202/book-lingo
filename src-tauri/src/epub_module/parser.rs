@@ -32,6 +32,16 @@ fn normalize_archive_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+fn relativize_archive_path(path: &Path, root_base: &Path) -> String {
+    let relative = if root_base.as_os_str().is_empty() {
+        path
+    } else {
+        path.strip_prefix(root_base).unwrap_or(path)
+    };
+
+    normalize_archive_path(relative)
+}
+
 fn strip_fragment(value: &str) -> &str {
     value.split('#').next().unwrap_or(value)
 }
@@ -55,7 +65,7 @@ fn humanize_chapter_title(href: &str) -> String {
     sanitize_text(&humanized).unwrap_or_else(|| "Untitled".to_string())
 }
 
-fn resolve_internal_href(base_file: &Path, href: &str) -> String {
+fn resolve_internal_href(base_file: &Path, href: &str, root_base: &Path) -> String {
     let target = strip_fragment(href);
     let joined = base_file
         .parent()
@@ -75,21 +85,26 @@ fn resolve_internal_href(base_file: &Path, href: &str) -> String {
         }
     }
 
-    normalize_archive_path(&normalized)
+    relativize_archive_path(&normalized, root_base)
 }
 
-fn collect_ncx_navpoints(points: &[NavPoint], labels: &mut HashMap<String, String>) {
+fn collect_ncx_navpoints(
+    points: &[NavPoint],
+    root_base: &Path,
+    labels: &mut HashMap<String, String>,
+) {
     for point in points {
         labels
-            .entry(normalize_archive_path(&point.content))
+            .entry(relativize_archive_path(&point.content, root_base))
             .or_insert_with(|| point.label.clone());
-        collect_ncx_navpoints(&point.children, labels);
+        collect_ncx_navpoints(&point.children, root_base, labels);
     }
 }
 
 fn collect_epub3_nav_labels(
     content: &str,
     nav_path: &Path,
+    root_base: &Path,
     labels: &mut HashMap<String, String>,
 ) {
     let Ok(document) = roxmltree::Document::parse(content) else {
@@ -128,7 +143,7 @@ fn collect_epub3_nav_labels(
             let Some(label) = anchor.text().and_then(sanitize_text) else {
                 continue;
             };
-            let resolved = resolve_internal_href(nav_path, href);
+            let resolved = resolve_internal_href(nav_path, href, root_base);
             labels.entry(resolved).or_insert(label);
         }
     }
@@ -136,16 +151,17 @@ fn collect_epub3_nav_labels(
 
 fn chapter_labels(doc: &mut EpubDoc<BufReader<File>>) -> HashMap<String, String> {
     let mut labels = HashMap::new();
+    let root_base = doc.root_base.clone();
 
     if !doc.toc.is_empty() {
-        collect_ncx_navpoints(&doc.toc, &mut labels);
+        collect_ncx_navpoints(&doc.toc, &root_base, &mut labels);
     }
 
     if labels.is_empty() {
         if let Some(nav_id) = doc.get_nav_id() {
             let nav_path = doc.resources.get(&nav_id).map(|item| item.path.clone());
             if let (Some(nav_path), Some((content, _mime))) = (nav_path, doc.get_resource_str(&nav_id)) {
-                collect_epub3_nav_labels(&content, &nav_path, &mut labels);
+                collect_epub3_nav_labels(&content, &nav_path, &root_base, &mut labels);
             }
         }
     }
@@ -227,7 +243,7 @@ pub fn parse_epub_metadata(path: &Path) -> AppResult<ParsedBook> {
         let Some(resource) = doc.resources.get(&spine_item.idref) else {
             continue;
         };
-        let href = normalize_archive_path(&resource.path);
+        let href = relativize_archive_path(&resource.path, &doc.root_base);
         let title = labels
             .get(&href)
             .cloned()

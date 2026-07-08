@@ -8,7 +8,9 @@ export interface BookMeta {
   importedAt: number;
   lastReadAt: number | null;
   lastPosition: string | null;
+  lastHref: string | null;
   totalChapters: number;
+  progressPercent: number;
   status: "unread" | "reading" | "finished";
 }
 
@@ -36,9 +38,9 @@ export interface ListBooksParams {
 export interface UpdateReadingProgressParams {
   bookId: number;
   cfi: string;
+  href?: string | null;
 }
 
 export interface DeleteBookParams {
   bookId: number;
 }
-

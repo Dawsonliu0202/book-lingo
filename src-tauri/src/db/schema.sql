@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS books (
   imported_at INTEGER NOT NULL,
   last_read_at INTEGER,
   last_position TEXT,
+  last_href TEXT,
   total_chapters INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'unread'
 );

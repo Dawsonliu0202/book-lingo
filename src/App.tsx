@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { SidebarNav } from "@/components/app/SidebarNav";
+import { initializeLogging, createLogger } from "@/lib/logger";
 import { ReaderPage } from "@/pages/Reader/ReaderPage";
 import { ReviewPage } from "@/pages/Review/ReviewPage";
 import { SettingsPage } from "@/pages/Settings/SettingsPage";
@@ -16,6 +17,8 @@ const pageMap = {
   settings: SettingsPage,
 } as const;
 
+const logger = createLogger("app");
+
 export default function App() {
   const currentPage = useUiStore((state) => state.currentPage);
   const readingTheme = useUiStore((state) => state.readingTheme);
@@ -25,14 +28,17 @@ export default function App() {
   const ActivePage = useMemo(() => pageMap[currentPage], [currentPage]);
 
   useEffect(() => {
+    void initializeLogging();
+    logger.info("bootstrap.start");
     void Promise.allSettled([hydrate(), hydrateSettings()]);
   }, [hydrate, hydrateSettings]);
 
+  useEffect(() => {
+    document.documentElement.setAttribute("data-reading-theme", readingTheme);
+  }, [readingTheme]);
+
   return (
-    <div
-      className="min-h-screen bg-ui-bg font-ui text-ui-text-primary"
-      data-reading-theme={readingTheme}
-    >
+    <div className="min-h-screen bg-ui-bg font-ui text-ui-text-primary">
       <div className="flex min-h-screen">
         <SidebarNav />
         <main className="min-w-0 flex-1 overflow-hidden">

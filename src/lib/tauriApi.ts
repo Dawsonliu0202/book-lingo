@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { confirm, message, open } from "@tauri-apps/plugin-dialog";
+import { createLogger } from "@/lib/logger";
 import type {
   BookDetail,
   BookMeta,
@@ -30,6 +31,8 @@ const emptyReviewStats: ReviewStats = {
   last7DaysAccuracy: [-1, -1, -1, -1, -1, -1, -1],
 };
 
+const logger = createLogger("tauriApi");
+
 export function isTauriRuntime() {
   return "__TAURI_INTERNALS__" in window;
 }
@@ -51,15 +54,31 @@ function normalizeError(error: unknown): AppError {
 }
 
 async function safeInvoke<T>(command: string, args?: Record<string, unknown>) {
+  logger.debug("invoke.start", {
+    command,
+    args,
+  });
+
   try {
-    return await invoke<T>(command, args);
+    const result = await invoke<T>(command, args);
+    logger.debug("invoke.success", {
+      command,
+    });
+    return result;
   } catch (error) {
-    throw normalizeError(error);
+    const normalized = normalizeError(error);
+    logger.error("invoke.failure", {
+      command,
+      code: normalized.code,
+      message: normalized.message,
+    });
+    throw normalized;
   }
 }
 
 export async function pickEpubFiles() {
   if (!isTauriRuntime()) {
+    logger.debug("dialog.pickEpubFiles.skipped", { reason: "non-tauri-runtime" });
     return [] as string[];
   }
 
@@ -67,6 +86,11 @@ export async function pickEpubFiles() {
     title: "选择要导入的 EPUB",
     multiple: true,
     filters: [{ name: "EPUB", extensions: ["epub"] }],
+  });
+
+  logger.info("dialog.pickEpubFiles.completed", {
+    selectionType: Array.isArray(selected) ? "multiple" : selected === null ? "cancelled" : "single",
+    count: Array.isArray(selected) ? selected.length : selected ? 1 : 0,
   });
 
   if (selected === null) {
@@ -82,9 +106,11 @@ export async function showMessageDialog(
 ) {
   if (!isTauriRuntime()) {
     window.alert(content);
+    logger.info("dialog.message.browser", { kind, content });
     return;
   }
 
+  logger.info("dialog.message.show", { kind, content });
   await message(content, {
     title: "BookLingo",
     kind,
@@ -93,15 +119,20 @@ export async function showMessageDialog(
 
 export async function confirmDialog(content: string, kind: "info" | "warning" | "error" = "warning") {
   if (!isTauriRuntime()) {
-    return window.confirm(content);
+    const confirmed = window.confirm(content);
+    logger.info("dialog.confirm.browser", { kind, content, confirmed });
+    return confirmed;
   }
 
-  return confirm(content, {
+  const confirmed = await confirm(content, {
     title: "BookLingo",
     kind,
     okLabel: "确认",
     cancelLabel: "取消",
   });
+
+  logger.info("dialog.confirm.completed", { kind, content, confirmed });
+  return confirmed;
 }
 
 export async function importBook(params: ImportBookParams): Promise<BookMeta> {
@@ -133,7 +164,12 @@ export function toAssetUrl(filePath: string | null) {
     return filePath;
   }
 
-  return convertFileSrc(filePath);
+  const assetUrl = convertFileSrc(filePath);
+  logger.debug("assetUrl.resolved", {
+    filePath,
+    assetUrl,
+  });
+  return assetUrl;
 }
 
 export async function updateReadingProgress(
