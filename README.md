@@ -24,6 +24,16 @@ cargo check --manifest-path src-tauri/Cargo.toml
 pnpm tauri dev
 ```
 
+## 打包 EXE
+
+```bash
+pnpm tauri build
+```
+
+构建产物输出到 `src-tauri/target/release/bundle/` 目录：
+- `.msi` / `.exe` — Windows 安装包 / 安装程序
+- `.exe` (nsis) — 便携版单文件（若启用 NSIS）
+
 ## 日志调试
 
 - 前端统一使用 `src/lib/logger.ts`：`const logger = createLogger("reader")`
