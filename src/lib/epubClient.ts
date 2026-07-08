@@ -3,6 +3,8 @@ export interface EpubContents {
   window: Window;
   cfiFromRange: (range: Range, ignoreClass?: string) => string;
   addStylesheetCss: (serializedCss: string, key: string) => Promise<boolean>;
+  css: (property: string, value: string, priority?: boolean) => string;
+  emit: (event: string, ...args: unknown[]) => void;
 }
 
 export interface EpubLocationPoint {

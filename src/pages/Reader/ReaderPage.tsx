@@ -311,6 +311,10 @@ function buildReaderContentCss(
            * column-relative percentages (100% = column width),
            * so calc(100% - 48px) gives comfortable side padding
            * matching the scroll-mode reading width.
+           *
+           * Top/bottom padding is applied separately via
+           * contents.css() with !important to survive
+           * contents.columns() re-runs during expand events.
            */
           body {
             font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
@@ -1148,6 +1152,21 @@ export function ReaderPage() {
             return;
           }
           applyContentStyling(contents);
+
+          // Paginated mode: apply top/bottom padding to prevent toolbar
+          // and bottom-bar overlap. We use inline !important via contents.css()
+          // so the padding survives subsequent contents.columns() re-runs
+          // (which set padding without !important). Then emit "expand" to
+          // re-measure columns with the correct content height.
+          if (readingMode === "paginated") {
+            contents.css("padding-top", "72px", true);
+            contents.css("padding-bottom", "96px", true);
+            requestAnimationFrame(() => {
+              if (!isStale()) {
+                contents.emit("expand");
+              }
+            });
+          }
 
           const handleMouseMove = (event: MouseEvent) => {
             if (isStale()) {
