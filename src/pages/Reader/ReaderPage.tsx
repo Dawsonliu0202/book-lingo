@@ -469,6 +469,31 @@ function buildChapterDisplayTargets(chapter: ChapterMeta | null | undefined) {
   return [chapter.orderIndex, ...buildHrefCandidates(chapter.href)];
 }
 
+function findAdjacentChapter(
+  chapters: ChapterMeta[],
+  currentChapterIndex: number | null,
+  direction: "prev" | "next",
+) {
+  if (currentChapterIndex === null) {
+    return null;
+  }
+
+  const sortedChapters = [...chapters].sort(
+    (left, right) => left.orderIndex - right.orderIndex,
+  );
+  const currentPosition = sortedChapters.findIndex(
+    (chapter) => chapter.orderIndex === currentChapterIndex,
+  );
+
+  if (currentPosition === -1) {
+    return null;
+  }
+
+  return (
+    sortedChapters[currentPosition + (direction === "next" ? 1 : -1)] ?? null
+  );
+}
+
 function uniqueDisplayTargets(
   targets: Array<string | number | null | undefined>,
 ) {
@@ -744,6 +769,21 @@ export function ReaderPage() {
       ) ?? null
     );
   }, [bookDetail, currentChapterIndex]);
+
+  const previousChapter = useMemo(
+    () =>
+      bookDetail
+        ? findAdjacentChapter(bookDetail.chapters, currentChapterIndex, "prev")
+        : null,
+    [bookDetail, currentChapterIndex],
+  );
+  const nextChapter = useMemo(
+    () =>
+      bookDetail
+        ? findAdjacentChapter(bookDetail.chapters, currentChapterIndex, "next")
+        : null,
+    [bookDetail, currentChapterIndex],
+  );
 
   const progressPercent = Math.max(0, Math.min(1, readingProgress));
   const bottomProgressPercent =
@@ -1077,7 +1117,7 @@ export function ReaderPage() {
           ...(readingMode === "scroll"
             ? {
                 flow: "scrolled-doc",
-                manager: "continuous",
+                manager: "default",
               }
             : {
                 flow: "paginated",
@@ -1493,6 +1533,114 @@ export function ReaderPage() {
     wakeReaderChrome,
   ]);
 
+  const handleChapterChange = useCallback(
+    async (chapterId: number) => {
+      if (!renditionRef.current || !bookDetail) {
+        logger.debug("handleChapterChange.skipped", {
+          chapterId,
+          reason: !renditionRef.current
+            ? "rendition-not-ready"
+            : "book-detail-missing",
+        });
+        return;
+      }
+
+      const targetChapter = bookDetail.chapters.find(
+        (chapter) => chapter.id === chapterId,
+      );
+      if (!targetChapter) {
+        logger.warn("handleChapterChange.notFound", {
+          chapterId,
+        });
+        return;
+      }
+
+      const targets = buildChapterDisplayTargets(targetChapter);
+      const rendition = renditionRef.current;
+      const sessionId = readerSessionIdRef.current;
+      const requestId = navigationRequestIdRef.current + 1;
+      navigationRequestIdRef.current = requestId;
+      let displayError: unknown = null;
+
+      setNavigating(true);
+      resetTransientOverlays();
+      clearSelectedHighlight();
+
+      for (const target of targets) {
+        try {
+          logger.debug("handleChapterChange.displayAttempt", {
+            bookId: bookDetail.id,
+            chapterId,
+            target,
+          });
+          await rendition.display(target);
+          if (
+            navigationRequestIdRef.current !== requestId ||
+            readerSessionIdRef.current !== sessionId ||
+            renditionRef.current !== rendition
+          ) {
+            return;
+          }
+          await waitForRenderableContent(rendition);
+          if (
+            navigationRequestIdRef.current !== requestId ||
+            readerSessionIdRef.current !== sessionId ||
+            renditionRef.current !== rendition
+          ) {
+            return;
+          }
+          setCurrentChapterIndex(targetChapter.orderIndex);
+          setChapterSidebarOpen(false);
+          setNavigating(false);
+          wakeReaderChrome();
+          return;
+        } catch (error) {
+          displayError = error;
+          logger.warn("handleChapterChange.displayAttemptFailed", {
+            chapterId,
+            error: resolveReaderErrorMessage(error),
+            target,
+          });
+        }
+      }
+
+      if (navigationRequestIdRef.current !== requestId) {
+        return;
+      }
+      setNavigating(false);
+      await showMessageDialog(resolveReaderErrorMessage(displayError), "error");
+    },
+    [
+      bookDetail,
+      clearSelectedHighlight,
+      resetTransientOverlays,
+      wakeReaderChrome,
+    ],
+  );
+
+  const handleChapterTurn = useCallback(
+    async (direction: "prev" | "next") => {
+      if (readingMode !== "scroll" || navigating) {
+        return;
+      }
+
+      const targetChapter =
+        direction === "next" ? nextChapter : previousChapter;
+      if (!targetChapter) {
+        return;
+      }
+
+      await handleChapterChange(targetChapter.id);
+    },
+    [
+      handleChapterChange,
+      navigating,
+      nextChapter,
+      previousChapter,
+      readingMode,
+    ],
+  );
+
   const handlePageTurn = useCallback(
     async (direction: "prev" | "next") => {
       if (readingMode !== "paginated" || !renditionRef.current || navigating) {
@@ -1555,31 +1703,27 @@ export function ReaderPage() {
       }
 
       if (readingMode === "scroll") {
-        if (
-          key === "ArrowUp" ||
-          key === "ArrowDown" ||
-          key === "ArrowLeft" ||
-          key === "ArrowRight"
-        ) {
+        if (key === "ArrowLeft") {
+          event.preventDefault();
+          void handleChapterTurn("prev");
+          return;
+        }
+
+        if (key === "ArrowRight") {
+          event.preventDefault();
+          void handleChapterTurn("next");
+          return;
+        }
+
+        if (key === "ArrowUp" || key === "ArrowDown") {
           event.preventDefault();
           // EPUB.js scroll mode uses the stage container for scrolling,
           // not the iframe window (which expands to full content height).
           const scrollContainer =
             containerRef.current?.querySelector(".epub-container");
           if (scrollContainer) {
-            const deltaY =
-              key === "ArrowUp"
-                ? -SCROLL_STEP
-                : key === "ArrowDown"
-                  ? SCROLL_STEP
-                  : 0;
-            const deltaX =
-              key === "ArrowLeft"
-                ? -SCROLL_STEP
-                : key === "ArrowRight"
-                  ? SCROLL_STEP
-                  : 0;
-            scrollContainer.scrollBy(deltaX, deltaY);
+            const deltaY = key === "ArrowUp" ? -SCROLL_STEP : SCROLL_STEP;
+            scrollContainer.scrollBy(0, deltaY);
           }
         }
       }
@@ -1589,7 +1733,7 @@ export function ReaderPage() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handlePageTurn, readingMode, selectedBookId]);
+  }, [handleChapterTurn, handlePageTurn, readingMode, selectedBookId]);
 
   async function handleReadingModeChange(nextMode: ReaderMode) {
     if (nextMode === readingMode) {
@@ -1610,83 +1754,6 @@ export function ReaderPage() {
     setStylePopoverOpen(false);
     setReadingMode(nextMode);
     wakeReaderChrome();
-  }
-
-  async function handleChapterChange(chapterId: number) {
-    if (!renditionRef.current || !bookDetail) {
-      logger.debug("handleChapterChange.skipped", {
-        chapterId,
-        reason: !renditionRef.current
-          ? "rendition-not-ready"
-          : "book-detail-missing",
-      });
-      return;
-    }
-
-    const targetChapter = bookDetail.chapters.find(
-      (chapter) => chapter.id === chapterId,
-    );
-    if (!targetChapter) {
-      logger.warn("handleChapterChange.notFound", {
-        chapterId,
-      });
-      return;
-    }
-
-    const targets = buildChapterDisplayTargets(targetChapter);
-    const rendition = renditionRef.current;
-    const sessionId = readerSessionIdRef.current;
-    const requestId = navigationRequestIdRef.current + 1;
-    navigationRequestIdRef.current = requestId;
-    let displayError: unknown = null;
-
-    setNavigating(true);
-    resetTransientOverlays();
-    clearSelectedHighlight();
-
-    for (const target of targets) {
-      try {
-        logger.debug("handleChapterChange.displayAttempt", {
-          bookId: bookDetail.id,
-          chapterId,
-          target,
-        });
-        await rendition.display(target);
-        if (
-          navigationRequestIdRef.current !== requestId ||
-          readerSessionIdRef.current !== sessionId ||
-          renditionRef.current !== rendition
-        ) {
-          return;
-        }
-        await waitForRenderableContent(rendition);
-        if (
-          navigationRequestIdRef.current !== requestId ||
-          readerSessionIdRef.current !== sessionId ||
-          renditionRef.current !== rendition
-        ) {
-          return;
-        }
-        setCurrentChapterIndex(targetChapter.orderIndex);
-        setChapterSidebarOpen(false);
-        setNavigating(false);
-        wakeReaderChrome();
-        return;
-      } catch (error) {
-        displayError = error;
-        logger.warn("handleChapterChange.displayAttemptFailed", {
-          chapterId,
-          error: resolveReaderErrorMessage(error),
-          target,
-        });
-      }
-    }
-
-    if (navigationRequestIdRef.current !== requestId) {
-      return;
-    }
-    setNavigating(false);
-    await showMessageDialog(resolveReaderErrorMessage(displayError), "error");
   }
 
   async function handleSelectionTranslate() {
@@ -1775,6 +1842,8 @@ export function ReaderPage() {
           className={cn(
             "reader-surface reader-viewport relative min-h-0 flex-1 overflow-hidden",
             readingMode === "paginated" && "is-paginated",
+            (readingMode === "paginated" || readingMode === "scroll") &&
+              "has-side-nav",
           )}
           style={{
             perspective: readingMode === "paginated" ? 1400 : undefined,
@@ -1817,19 +1886,35 @@ export function ReaderPage() {
             </div>
           </div>
 
-          {readingMode === "paginated" ? (
+          {readingMode === "paginated" || readingMode === "scroll" ? (
             <>
               <button
-                aria-label="上一页"
-                className="reader-page-nav-btn prev"
-                onClick={() => void handlePageTurn("prev")}
+                aria-label={readingMode === "scroll" ? "上一章" : "上一页"}
+                className={cn(
+                  "reader-page-nav-btn prev",
+                  readingMode === "scroll" && !previousChapter && "disabled",
+                )}
+                disabled={readingMode === "scroll" && !previousChapter}
+                onClick={() =>
+                  void (readingMode === "scroll"
+                    ? handleChapterTurn("prev")
+                    : handlePageTurn("prev"))
+                }
               >
                 <ChevronLeft className="h-4 w-4" strokeWidth={2} />
               </button>
               <button
-                aria-label="下一页"
-                className="reader-page-nav-btn next"
-                onClick={() => void handlePageTurn("next")}
+                aria-label={readingMode === "scroll" ? "下一章" : "下一页"}
+                className={cn(
+                  "reader-page-nav-btn next",
+                  readingMode === "scroll" && !nextChapter && "disabled",
+                )}
+                disabled={readingMode === "scroll" && !nextChapter}
+                onClick={() =>
+                  void (readingMode === "scroll"
+                    ? handleChapterTurn("next")
+                    : handlePageTurn("next"))
+                }
               >
                 <ChevronRight className="h-4 w-4" strokeWidth={2} />
               </button>
