@@ -3,10 +3,7 @@ import { ChevronLeft, Menu } from "lucide-react";
 import { ThemeSwitcher } from "@/components/app/ThemeSwitcher";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/uiStore";
-import type {
-  PageTurnAnimation,
-  ReaderMode,
-} from "@/types/settings";
+import type { PageTurnAnimation, ReaderMode } from "@/types/settings";
 
 interface ReaderToolbarProps {
   bookTitle: string;
@@ -54,6 +51,10 @@ export function ReaderToolbar({
   const setReadingTheme = useUiStore((state) => state.setReadingTheme);
   const readerFontSize = useUiStore((state) => state.readerFontSize);
   const setReaderFontSize = useUiStore((state) => state.setReaderFontSize);
+  const readerLineHeight = useUiStore((state) => state.readerLineHeight);
+  const setReaderLineHeight = useUiStore((state) => state.setReaderLineHeight);
+  const readerPageMargin = useUiStore((state) => state.readerPageMargin);
+  const setReaderPageMargin = useUiStore((state) => state.setReaderPageMargin);
   const setCurrentPage = useUiStore((state) => state.setCurrentPage);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -126,12 +127,14 @@ export function ReaderToolbar({
           )}
           onClick={onToggleStylePopover}
         >
-          <span className="font-reading text-[13px] font-bold leading-none">Aa</span>
+          <span className="font-reading text-[13px] font-bold leading-none">
+            Aa
+          </span>
         </button>
 
         <div
           className={cn(
-            "reader-style-popover absolute right-0 top-[calc(100%+8px)] w-[270px] rounded-[10px] border border-ui-border bg-ui-surface p-4 shadow-[0_10px_30px_rgba(0,0,0,0.14)]",
+            "reader-style-popover absolute right-0 top-[calc(100%+8px)] max-h-[calc(100vh-88px)] w-[290px] overflow-y-auto rounded-[10px] border border-ui-border bg-ui-surface p-4 shadow-[0_10px_30px_rgba(0,0,0,0.14)]",
             stylePopoverOpen && "reader-style-popover-open",
           )}
         >
@@ -167,6 +170,50 @@ export function ReaderToolbar({
                 A+
               </button>
             </div>
+          </section>
+
+          <section className="mb-4">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+                行距
+              </p>
+              <span className="font-mono text-[11.5px] text-ui-text-secondary">
+                {readerLineHeight.toFixed(1)}
+              </span>
+            </div>
+            <input
+              className="h-1.5 w-full cursor-pointer accent-ui-accent"
+              max={2.4}
+              min={1.5}
+              step={0.1}
+              type="range"
+              value={readerLineHeight}
+              onChange={(event) =>
+                setReaderLineHeight(Number(event.currentTarget.value))
+              }
+            />
+          </section>
+
+          <section className="mb-4">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ui-text-secondary">
+                页边距
+              </p>
+              <span className="font-mono text-[11.5px] text-ui-text-secondary">
+                {readerPageMargin}px
+              </span>
+            </div>
+            <input
+              className="h-1.5 w-full cursor-pointer accent-ui-accent"
+              max={72}
+              min={12}
+              step={4}
+              type="range"
+              value={readerPageMargin}
+              onChange={(event) =>
+                setReaderPageMargin(Number(event.currentTarget.value))
+              }
+            />
           </section>
 
           <section className="mb-4">

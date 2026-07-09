@@ -89,6 +89,36 @@ function formatPercent(value: number) {
   return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
 }
 
+function formatLineHeight(value: number) {
+  return value.toFixed(1);
+}
+
+function readerContentMaxWidth(pageMargin: number) {
+  return Math.round(clamp(968 - pageMargin * 2, 760, 944));
+}
+
+function scrollReaderPadding(pageMargin: number) {
+  return {
+    top: Math.round(clamp(72 + pageMargin, 84, 144)),
+    bottom: Math.round(clamp(116 + pageMargin, 128, 192)),
+  };
+}
+
+function scrollReaderMobilePadding(pageMargin: number) {
+  return {
+    top: Math.round(clamp(56 + pageMargin, 68, 120)),
+    bottom: Math.round(clamp(96 + pageMargin, 108, 168)),
+  };
+}
+
+function paginatedFramePadding(pageMargin: number) {
+  const top = Math.round(clamp(44 + pageMargin, 56, 112));
+  const bottom = Math.round(clamp(40 + pageMargin, 52, 104));
+  const horizontal = Math.round(clamp(pageMargin - 24, 0, 32));
+
+  return `${top}px ${horizontal}px ${bottom}px`;
+}
+
 function normalizeWheelDelta(event: WheelEvent, pageHeight: number) {
   if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
     return event.deltaY * 36;
@@ -210,14 +240,17 @@ function buildReaderTheme(
   mode: ReaderMode,
   readerBackground: string,
   readerText: string,
+  lineHeight: number,
+  pageMargin: number,
 ) {
+  const scrollPadding = scrollReaderPadding(pageMargin);
   const scrollLayout: Record<string, string> =
     mode === "scroll"
       ? {
           width: "100%",
           "max-width": "none",
           margin: "0",
-          padding: "96px 0 140px",
+          padding: `${scrollPadding.top}px 0 ${scrollPadding.bottom}px`,
         }
       : {};
 
@@ -232,13 +265,20 @@ function buildReaderTheme(
       "font-family":
         '"Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif',
       "font-size": "19px",
-      "line-height": "1.9",
+      "line-height": formatLineHeight(lineHeight),
       "box-sizing": "border-box",
       "word-break": "break-word",
       ...scrollLayout,
     },
     p: {
+      "line-height": formatLineHeight(lineHeight),
       margin: "0 0 22px",
+    },
+    li: {
+      "line-height": formatLineHeight(lineHeight),
+    },
+    blockquote: {
+      "line-height": formatLineHeight(lineHeight),
     },
     img: {
       "max-width": "100%",
@@ -284,7 +324,16 @@ function buildReaderContentCss(
   readerBackground: string,
   readerText: string,
   readerHighlight: string,
+  lineHeight: number,
+  pageMargin: number,
 ) {
+  const lineHeightValue = formatLineHeight(lineHeight);
+  const contentInset = pageMargin * 2;
+  const contentMaxWidth = readerContentMaxWidth(pageMargin);
+  const scrollPadding = scrollReaderPadding(pageMargin);
+  const mobilePadding = scrollReaderMobilePadding(pageMargin);
+  const mobileContentInset = Math.round(clamp(pageMargin * 1.5, 28, 96));
+
   return `
     html, body {
       background: ${readerBackground};
@@ -298,18 +347,18 @@ function buildReaderContentCss(
             margin: 0 !important;
             width: 100% !important;
             max-width: none !important;
-            padding: 96px 0 140px !important;
+            padding: ${scrollPadding.top}px 0 ${scrollPadding.bottom}px !important;
             box-sizing: border-box;
             font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
             font-size: 19px;
-            line-height: 1.9;
+            line-height: ${lineHeightValue} !important;
             word-break: break-word;
             overflow-wrap: anywhere;
           }
 
           body > :not(script):not(style):not(link) {
-            width: min(calc(100% - 48px), 920px) !important;
-            max-width: 920px !important;
+            width: min(calc(100% - ${contentInset}px), ${contentMaxWidth}px) !important;
+            max-width: ${contentMaxWidth}px !important;
             margin-left: auto !important;
             margin-right: auto !important;
             box-sizing: border-box;
@@ -333,13 +382,13 @@ function buildReaderContentCss(
           body {
             font-family: "Source Serif 4", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
             font-size: 19px;
-            line-height: 1.9;
+            line-height: ${lineHeightValue} !important;
             word-break: break-word;
             overflow-wrap: anywhere;
           }
 
           body > :not(script):not(style):not(link) {
-            max-width: min(calc(100% - 48px), 920px);
+            max-width: min(calc(100% - ${contentInset}px), ${contentMaxWidth}px);
             margin-left: auto;
             margin-right: auto;
             box-sizing: border-box;
@@ -357,6 +406,17 @@ function buildReaderContentCss(
 
     h1, h2, h3, h4, h5, h6 {
       color: ${readerText};
+    }
+
+    body p,
+    body li,
+    body dd,
+    body dt,
+    body blockquote,
+    body div,
+    body section,
+    body article {
+      line-height: ${lineHeightValue} !important;
     }
 
     h2 {
@@ -380,11 +440,11 @@ function buildReaderContentCss(
           @media (max-width: 700px) {
             body {
               width: 100% !important;
-              padding: 80px 0 120px !important;
+              padding: ${mobilePadding.top}px 0 ${mobilePadding.bottom}px !important;
             }
 
             body > :not(script):not(style):not(link) {
-              width: calc(100% - 36px) !important;
+              width: calc(100% - ${mobileContentInset}px) !important;
             }
           }
         `
@@ -728,6 +788,8 @@ function waitForRenderableContent(rendition: EpubRendition, timeoutMs = 4000) {
 export function ReaderPage() {
   const selectedBookId = useUiStore((state) => state.selectedBookId);
   const readerFontSize = useUiStore((state) => state.readerFontSize);
+  const readerLineHeight = useUiStore((state) => state.readerLineHeight);
+  const readerPageMargin = useUiStore((state) => state.readerPageMargin);
   const readingTheme = useUiStore((state) => state.readingTheme);
   const openSidebar = useUiStore((state) => state.openSidebar);
   const sidebarSelection = useUiStore((state) => state.sidebarSelection);
@@ -754,6 +816,8 @@ export function ReaderPage() {
   const chapterSidebarOpenRef = useRef(false);
   const stylePopoverOpenRef = useRef(false);
   const readerFontSizeRef = useRef(readerFontSize);
+  const readerLineHeightRef = useRef(readerLineHeight);
+  const readerPageMarginRef = useRef(readerPageMargin);
   const readingThemeRef = useRef(readingTheme);
   const restoreTargetRef = useRef<string | number | null>(null);
   const [bookDetail, setBookDetail] = useState<BookDetail | null>(null);
@@ -821,6 +885,8 @@ export function ReaderPage() {
 
   useEffect(() => {
     readerFontSizeRef.current = readerFontSize;
+    readerLineHeightRef.current = readerLineHeight;
+    readerPageMarginRef.current = readerPageMargin;
     readingThemeRef.current = readingTheme;
 
     if (!renditionRef.current) {
@@ -830,7 +896,13 @@ export function ReaderPage() {
     const colors = getReaderThemeColors(readingTheme);
 
     renditionRef.current.themes.default(
-      buildReaderTheme(readingMode, colors.background, colors.text),
+      buildReaderTheme(
+        readingMode,
+        colors.background,
+        colors.text,
+        readerLineHeight,
+        readerPageMargin,
+      ),
     );
     renditionRef.current.themes.fontSize(`${readerFontSize}px`);
 
@@ -848,16 +920,36 @@ export function ReaderPage() {
             colors.background,
             colors.text,
             colors.highlight,
+            readerLineHeight,
+            readerPageMargin,
           ),
           "reader-theme",
         ),
     );
+
+    if (renditionReadyRef.current) {
+      const { width, height } = lastRenditionSizeRef.current;
+      if (width > 0 && height > 0) {
+        window.requestAnimationFrame(() => {
+          renditionRef.current?.resize?.(width, height);
+        });
+      }
+    }
+
     logger.debug("readerTheme.updated", {
       readerFontSize,
+      readerLineHeight,
+      readerPageMargin,
       readingMode,
       readingTheme,
     });
-  }, [readerFontSize, readingMode, readingTheme]);
+  }, [
+    readerFontSize,
+    readerLineHeight,
+    readerPageMargin,
+    readingMode,
+    readingTheme,
+  ]);
 
   useEffect(() => {
     currentChapterIndexRef.current = currentChapterIndex;
@@ -1184,6 +1276,8 @@ export function ReaderPage() {
               themeColors.background,
               themeColors.text,
               themeColors.highlight,
+              readerLineHeightRef.current,
+              readerPageMarginRef.current,
             ),
             "reader-theme",
           );
@@ -1433,6 +1527,8 @@ export function ReaderPage() {
             readingMode,
             themeColors.background,
             themeColors.text,
+            readerLineHeightRef.current,
+            readerPageMarginRef.current,
           ),
         );
         rendition.themes.fontSize(`${readerFontSizeRef.current}px`);
@@ -2022,7 +2118,14 @@ export function ReaderPage() {
               (loading || errorMessage) && "opacity-0",
             )}
           >
-            <div className="reader-stage-frame h-full w-full">
+            <div
+              className="reader-stage-frame h-full w-full"
+              style={
+                readingMode === "paginated"
+                  ? { padding: paginatedFramePadding(readerPageMargin) }
+                  : undefined
+              }
+            >
               <div
                 className={cn(
                   "reader-epub-host h-full w-full",
