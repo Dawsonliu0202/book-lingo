@@ -29,7 +29,7 @@ export function ReviewPage() {
   }
 
   return (
-    <section className="h-screen overflow-auto px-6 py-12">
+    <section className="flex h-screen flex-col overflow-auto px-6 py-12">
       <div className="mx-auto mb-10 flex max-w-3xl flex-wrap justify-center gap-8 text-center text-ui-text-secondary">
         <div>
           <p className="font-reading text-4xl font-semibold text-ui-text-primary">
@@ -51,14 +51,16 @@ export function ReviewPage() {
         </div>
       </div>
 
-      <ReviewFlashcard
-        card={currentCard}
-        disabled={reviewBusy}
-        flipped={flipped}
-        onFlip={() => setFlipped((value) => !value)}
-        onForgotten={() => void handleSubmit(false)}
-        onRemembered={() => void handleSubmit(true)}
-      />
+      <div className="min-h-0 flex-1">
+        <ReviewFlashcard
+          card={currentCard}
+          disabled={reviewBusy}
+          flipped={flipped}
+          onFlip={() => setFlipped((value) => !value)}
+          onForgotten={() => void handleSubmit(false)}
+          onRemembered={() => void handleSubmit(true)}
+        />
+      </div>
     </section>
   );
 }

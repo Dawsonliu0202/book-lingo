@@ -27,6 +27,11 @@ export function VocabListPage() {
     [vocab],
   );
 
+  const bookTitleById = useMemo(
+    () => new Map(books.map((book) => [book.id, book.title])),
+    [books],
+  );
+
   const filtered = useMemo(() => {
     const query = deferredKeyword.trim().toLowerCase();
 
@@ -110,8 +115,13 @@ export function VocabListPage() {
           </Button>
         }
       />
-      <div className="min-h-0 flex-1 overflow-auto bg-ui-bg">
-        <VocabTable items={filtered} />
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-ui-bg">
+        <VocabTable
+          getSourceBookTitle={(sourceBookId) =>
+            sourceBookId ? (bookTitleById.get(sourceBookId) ?? null) : null
+          }
+          items={filtered}
+        />
       </div>
     </section>
   );
