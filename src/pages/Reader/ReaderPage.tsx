@@ -42,6 +42,7 @@ const selectedHighlightStyles = {
   "fill-opacity": 1,
 };
 const logger = createLogger("ReaderPage");
+const pageTurnAnimationDurationMs = 520;
 
 interface ReaderOverlayRect {
   left: number;
@@ -86,6 +87,18 @@ function normalizeWord(raw: string) {
 
 function formatPercent(value: number) {
   return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
+}
+
+function normalizeWheelDelta(event: WheelEvent, pageHeight: number) {
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+    return event.deltaY * 36;
+  }
+
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+    return event.deltaY * pageHeight;
+  }
+
+  return event.deltaY;
 }
 
 function buildFallbackDictEntry(
@@ -724,6 +737,12 @@ export function ReaderPage() {
   const bookRef = useRef<EpubBook | null>(null);
   const chromeTimerRef = useRef<number | null>(null);
   const pageTurnTimerRef = useRef<number | null>(null);
+  const pageTurnAnimationFrameRef = useRef<number | null>(null);
+  const paginatedWheelHandlerRef = useRef<(event: WheelEvent) => void>(
+    () => {},
+  );
+  const wheelDeltaRef = useRef(0);
+  const lastWheelTurnAtRef = useRef(0);
   const lookupCacheRef = useRef(new Map<string, DictEntry | null>());
   const hoveredCfiRef = useRef<string | null>(null);
   const selectedCfiRef = useRef<string | null>(null);
@@ -735,6 +754,7 @@ export function ReaderPage() {
   const chapterSidebarOpenRef = useRef(false);
   const stylePopoverOpenRef = useRef(false);
   const readerFontSizeRef = useRef(readerFontSize);
+  const readingThemeRef = useRef(readingTheme);
   const restoreTargetRef = useRef<string | number | null>(null);
   const [bookDetail, setBookDetail] = useState<BookDetail | null>(null);
   const [currentChapterIndex, setCurrentChapterIndex] = useState<number | null>(
@@ -753,6 +773,7 @@ export function ReaderPage() {
   const [pageTurnClassName, setPageTurnClassName] = useState<string | null>(
     null,
   );
+  const [pageTurnPending, setPageTurnPending] = useState(false);
   const [selectionPopup, setSelectionPopup] =
     useState<SelectionPopupState | null>(null);
   const [navigating, setNavigating] = useState(false);
@@ -800,6 +821,7 @@ export function ReaderPage() {
 
   useEffect(() => {
     readerFontSizeRef.current = readerFontSize;
+    readingThemeRef.current = readingTheme;
 
     if (!renditionRef.current) {
       return;
@@ -856,6 +878,10 @@ export function ReaderPage() {
       }
       if (pageTurnTimerRef.current) {
         window.clearTimeout(pageTurnTimerRef.current);
+      }
+      if (pageTurnAnimationFrameRef.current) {
+        window.cancelAnimationFrame(pageTurnAnimationFrameRef.current);
+        pageTurnAnimationFrameRef.current = null;
       }
     };
   }, []);
@@ -944,6 +970,10 @@ export function ReaderPage() {
       if (pageTurnTimerRef.current) {
         window.clearTimeout(pageTurnTimerRef.current);
       }
+      if (pageTurnAnimationFrameRef.current) {
+        window.cancelAnimationFrame(pageTurnAnimationFrameRef.current);
+        pageTurnAnimationFrameRef.current = null;
+      }
 
       if (pageAnimation === "none") {
         setPageTurnClassName(null);
@@ -951,10 +981,16 @@ export function ReaderPage() {
       }
 
       const nextClassName = `reader-anim-${pageAnimation}-${direction}`;
-      setPageTurnClassName(nextClassName);
-      pageTurnTimerRef.current = window.setTimeout(() => {
-        setPageTurnClassName(null);
-      }, 320);
+      setPageTurnClassName(null);
+      pageTurnAnimationFrameRef.current = window.requestAnimationFrame(() => {
+        pageTurnAnimationFrameRef.current = window.requestAnimationFrame(() => {
+          pageTurnAnimationFrameRef.current = null;
+          setPageTurnClassName(nextClassName);
+          pageTurnTimerRef.current = window.setTimeout(() => {
+            setPageTurnClassName(null);
+          }, pageTurnAnimationDurationMs);
+        });
+      });
     },
     [pageAnimation],
   );
@@ -1041,6 +1077,7 @@ export function ReaderPage() {
         setReadingProgress(0);
         setPageState({ page: 1, total: 1 });
         setPageTurnClassName(null);
+        setPageTurnPending(false);
         setChromeVisible(true);
         resetTransientOverlays();
         clearSelectedHighlight();
@@ -1067,6 +1104,7 @@ export function ReaderPage() {
       setReadingProgress(0);
       setPageState({ page: 1, total: 1 });
       setPageTurnClassName(null);
+      setPageTurnPending(false);
       setChromeVisible(true);
       setNavigating(false);
       navigationRequestIdRef.current += 1;
@@ -1137,7 +1175,7 @@ export function ReaderPage() {
         renditionRef.current = rendition;
         bookRef.current = epubBook;
 
-        const themeColors = getReaderThemeColors(readingTheme);
+        const themeColors = getReaderThemeColors(readingThemeRef.current);
 
         function applyContentStyling(contents: EpubContents) {
           void contents.addStylesheetCss(
@@ -1353,6 +1391,11 @@ export function ReaderPage() {
           contents.document.addEventListener("mouseleave", handleMouseLeave);
           contents.document.addEventListener("mouseup", handleMouseUp);
           contents.document.addEventListener("click", handleClick);
+          contents.document.addEventListener(
+            "wheel",
+            (event) => paginatedWheelHandlerRef.current(event),
+            { passive: false },
+          );
           contents.window.addEventListener("scroll", wakeReaderChrome);
         });
 
@@ -1654,30 +1697,135 @@ export function ReaderPage() {
         return;
       }
 
+      let displayed = pageState;
+      try {
+        const currentLocation = rendition.currentLocation
+          ? await rendition.currentLocation()
+          : null;
+        displayed =
+          resolveLocationStart(currentLocation)?.displayed ?? displayed;
+      } catch {
+        displayed = pageState;
+      }
+
+      const isChapterStart = displayed.page <= 1;
+      const isChapterEnd =
+        displayed.total > 0 && displayed.page >= displayed.total;
+      const isBoundaryChapterTurn =
+        (direction === "prev" && isChapterStart) ||
+        (direction === "next" && isChapterEnd);
+      const targetChapter =
+        direction === "next" ? nextChapter : previousChapter;
+
+      if (isBoundaryChapterTurn && !targetChapter) {
+        wakeReaderChrome();
+        return;
+      }
+
       try {
         setNavigating(true);
+        setPageTurnPending(true);
         setStylePopoverOpen(false);
         resetTransientOverlays();
         clearSelectedHighlight();
-        triggerPageTurnAnimation(direction);
+        logger.debug("reader.paginatedTurn", {
+          direction,
+          displayed,
+          kind: isBoundaryChapterTurn ? "chapter" : "page",
+          targetChapterId: targetChapter?.id ?? null,
+        });
         await navigate.call(rendition);
         await waitForRenderableContent(rendition);
+        triggerPageTurnAnimation(direction);
         wakeReaderChrome();
       } catch (error) {
         await showMessageDialog(resolveReaderErrorMessage(error), "error");
       } finally {
         setNavigating(false);
+        setPageTurnPending(false);
       }
     },
     [
       clearSelectedHighlight,
       navigating,
+      nextChapter,
+      pageState,
+      previousChapter,
       readingMode,
       resetTransientOverlays,
       triggerPageTurnAnimation,
       wakeReaderChrome,
     ],
   );
+
+  const handlePaginatedWheel = useCallback(
+    (event: WheelEvent) => {
+      if (
+        readingMode !== "paginated" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      wakeReaderChrome();
+
+      if (
+        loading ||
+        navigating ||
+        !renditionReadyRef.current ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX)
+      ) {
+        return;
+      }
+
+      const pageHeight =
+        overlayRef.current?.clientHeight || window.innerHeight || 800;
+      const delta = normalizeWheelDelta(event, pageHeight);
+
+      if (Math.sign(delta) !== Math.sign(wheelDeltaRef.current)) {
+        wheelDeltaRef.current = 0;
+      }
+      wheelDeltaRef.current += delta;
+
+      const now = window.performance.now();
+      if (
+        Math.abs(wheelDeltaRef.current) < 64 ||
+        now - lastWheelTurnAtRef.current < 360
+      ) {
+        return;
+      }
+
+      const direction = wheelDeltaRef.current > 0 ? "next" : "prev";
+      wheelDeltaRef.current = 0;
+      lastWheelTurnAtRef.current = now;
+      void handlePageTurn(direction);
+    },
+    [handlePageTurn, loading, navigating, readingMode, wakeReaderChrome],
+  );
+
+  useEffect(() => {
+    paginatedWheelHandlerRef.current = handlePaginatedWheel;
+  }, [handlePaginatedWheel]);
+
+  useEffect(() => {
+    const viewport = overlayRef.current;
+    if (!viewport || !selectedBookId) {
+      return;
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      paginatedWheelHandlerRef.current(event);
+    };
+
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener("wheel", handleWheel);
+    };
+  }, [selectedBookId]);
 
   useEffect(() => {
     if (!selectedBookId) {
@@ -1802,7 +1950,7 @@ export function ReaderPage() {
 
   return (
     <section
-      className="flex h-screen overflow-hidden"
+      className="flex h-screen w-full max-w-full overflow-hidden"
       onMouseMove={wakeReaderChrome}
     >
       <ReaderChapterSidebar
@@ -1815,7 +1963,7 @@ export function ReaderPage() {
         title=""
       />
 
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 max-w-full flex-1 flex-col">
         <ReaderToolbar
           bookTitle={bookDetail?.title ?? "正在加载图书..."}
           chapterSidebarOpen={chapterSidebarOpen}
@@ -1840,7 +1988,7 @@ export function ReaderPage() {
         <div
           ref={overlayRef}
           className={cn(
-            "reader-surface reader-viewport relative min-h-0 flex-1 overflow-hidden",
+            "reader-surface reader-viewport relative min-h-0 w-full max-w-full flex-1 overflow-hidden",
             readingMode === "paginated" && "is-paginated",
             (readingMode === "paginated" || readingMode === "scroll") &&
               "has-side-nav",
@@ -1849,7 +1997,7 @@ export function ReaderPage() {
             perspective: readingMode === "paginated" ? 1400 : undefined,
           }}
         >
-          {loading || navigating ? (
+          {loading || (navigating && !pageTurnPending) ? (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-[color:var(--reader-bg)]/88 text-sm text-ui-text-secondary backdrop-blur-[1px]">
               {loading ? "正在解析并加载 EPUB..." : "正在加载章节..."}
             </div>
@@ -1874,7 +2022,7 @@ export function ReaderPage() {
               (loading || errorMessage) && "opacity-0",
             )}
           >
-            <div className="h-full w-full">
+            <div className="reader-stage-frame h-full w-full">
               <div
                 className={cn(
                   "reader-epub-host h-full w-full",
