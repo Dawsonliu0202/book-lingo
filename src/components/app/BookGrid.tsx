@@ -1,5 +1,7 @@
 import type { BookMeta } from "@/types/book";
 import { BookCard } from "@/components/app/BookCard";
+import { EmptyState } from "@/components/app/EmptyState";
+import { EmptyShelfIllustration } from "@/assets/illustrations";
 
 interface BookGridProps {
   books: BookMeta[];
@@ -10,21 +12,19 @@ interface BookGridProps {
 export function BookGrid({ books, onOpen, onDelete }: BookGridProps) {
   if (books.length === 0) {
     return (
-      <div className="flex min-h-[360px] items-center justify-center px-6 py-12">
-        <div className="max-w-md rounded-2xl border border-dashed border-ui-border bg-ui-surface px-8 py-12 text-center">
-          <p className="text-lg font-semibold">书架还是空的</p>
-          <p className="mt-2 text-sm text-ui-text-secondary">
-            把 EPUB 拖到这里，或者点击右上角导入，先把第一本书放进来。
-          </p>
-        </div>
-      </div>
+      <EmptyState illustration={EmptyShelfIllustration} title="书架还是空的" />
     );
   }
 
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-6 px-7 py-7">
       {books.map((book) => (
-        <BookCard key={book.id} book={book} onDelete={onDelete} onOpen={onOpen} />
+        <BookCard
+          key={book.id}
+          book={book}
+          onDelete={onDelete}
+          onOpen={onOpen}
+        />
       ))}
     </div>
   );

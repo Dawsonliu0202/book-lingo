@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Languages } from "lucide-react";
+import { EmptyReaderIllustration } from "@/assets/illustrations";
+import { EmptyState } from "@/components/app/EmptyState";
 import { ReaderChapterSidebar } from "@/components/app/ReaderChapterSidebar";
 import { ReaderToolbar } from "@/components/app/ReaderToolbar";
 import { TranslationSidebar } from "@/components/app/TranslationSidebar";
@@ -24,7 +26,11 @@ import { useUiStore } from "@/store/uiStore";
 import type { BookDetail, ChapterMeta } from "@/types/book";
 import type { DictEntry } from "@/types/dict";
 import type { AppError } from "@/types/error";
-import type { PageTurnAnimation, ReaderMode, ReadingTheme } from "@/types/settings";
+import type {
+  PageTurnAnimation,
+  ReaderMode,
+  ReadingTheme,
+} from "@/types/settings";
 
 const wordCharacter = /[A-Za-z'-]/;
 const hoverHighlightStyles = {
@@ -266,7 +272,6 @@ function buildReaderContentCss(
   readerText: string,
   readerHighlight: string,
 ) {
-
   return `
     html, body {
       background: ${readerBackground};
@@ -1341,7 +1346,11 @@ export function ReaderPage() {
         });
 
         rendition.themes.default(
-          buildReaderTheme(readingMode, themeColors.background, themeColors.text),
+          buildReaderTheme(
+            readingMode,
+            themeColors.background,
+            themeColors.text,
+          ),
         );
         rendition.themes.fontSize(`${readerFontSizeRef.current}px`);
 
@@ -1715,16 +1724,11 @@ export function ReaderPage() {
 
   if (!selectedBookId) {
     return (
-      <section className="flex h-screen items-center justify-center px-6">
-        <div className="max-w-lg rounded-3xl border border-dashed border-ui-border bg-ui-surface px-10 py-12 text-center">
-          <h2 className="font-reading text-3xl font-semibold">
-            还没有打开的书
-          </h2>
-          <p className="mt-4 text-sm leading-7 text-ui-text-secondary">
-            从书架挑一本 EPUB
-            打开后，这里会进入真实阅读视图，并同步保存章节进度与查词结果。
-          </p>
-        </div>
+      <section className="h-screen overflow-auto">
+        <EmptyState
+          illustration={EmptyReaderIllustration}
+          title="还没有打开的书"
+        />
       </section>
     );
   }

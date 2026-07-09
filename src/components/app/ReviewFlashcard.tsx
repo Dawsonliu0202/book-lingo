@@ -1,3 +1,5 @@
+import { EmptyReviewIllustration } from "@/assets/illustrations";
+import { EmptyState } from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ReviewCard } from "@/types/review";
@@ -21,12 +23,7 @@ export function ReviewFlashcard({
 }: ReviewFlashcardProps) {
   if (!card) {
     return (
-      <Card className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-8 py-16 text-center shadow-float">
-        <h2 className="font-reading text-4xl font-semibold">今日复习完成</h2>
-        <p className="max-w-xl text-sm leading-7 text-ui-text-secondary">
-          今天的待复习卡片已经清空了。接下来可以继续阅读，或者回到生词表整理一下刚刚查过的词。
-        </p>
-      </Card>
+      <EmptyState illustration={EmptyReviewIllustration} title="今日复习完成" />
     );
   }
 
@@ -55,10 +52,19 @@ export function ReviewFlashcard({
       </Card>
 
       <div className="flex items-center justify-center gap-4">
-        <Button className="px-8 py-3" disabled={disabled} variant="destructive" onClick={onForgotten}>
+        <Button
+          className="px-8 py-3"
+          disabled={disabled}
+          variant="destructive"
+          onClick={onForgotten}
+        >
           {disabled ? "提交中..." : "没记住"}
         </Button>
-        <Button className="px-8 py-3" disabled={disabled} onClick={onRemembered}>
+        <Button
+          className="px-8 py-3"
+          disabled={disabled}
+          onClick={onRemembered}
+        >
           记住了
         </Button>
       </div>

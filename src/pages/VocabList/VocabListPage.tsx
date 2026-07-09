@@ -15,10 +15,15 @@ export function VocabListPage() {
   const deferredKeyword = useDeferredValue(keyword);
   const vocab = useLibraryStore((state) => state.vocab);
   const books = useLibraryStore((state) => state.books);
-  const exportVocabEntries = useLibraryStore((state) => state.exportVocabEntries);
+  const exportVocabEntries = useLibraryStore(
+    (state) => state.exportVocabEntries,
+  );
 
   const availableTags = useMemo(
-    () => Array.from(new Set(vocab.flatMap((item) => item.tags))).sort((left, right) => left.localeCompare(right)),
+    () =>
+      Array.from(new Set(vocab.flatMap((item) => item.tags))).sort(
+        (left, right) => left.localeCompare(right),
+      ),
     [vocab],
   );
 
@@ -96,12 +101,16 @@ export function VocabListPage() {
           </>
         }
         right={
-          <Button disabled={filtered.length === 0} variant="ghost" onClick={() => void handleExport()}>
+          <Button
+            disabled={filtered.length === 0}
+            variant="ghost"
+            onClick={() => void handleExport()}
+          >
             导出 CSV
           </Button>
         }
       />
-      <div className="min-h-0 flex-1 overflow-auto bg-ui-surface">
+      <div className="min-h-0 flex-1 overflow-auto bg-ui-bg">
         <VocabTable items={filtered} />
       </div>
     </section>
