@@ -3,10 +3,12 @@ import { createLogger } from "@/lib/logger";
 import {
   addVocab,
   deleteBook,
+  deleteVocab,
   exportVocab,
   getDictImportStatus,
   getDueReviews,
   getReviewStats,
+  getTodayReviewedReviews,
   importBook,
   listBooks,
   listVocab,
@@ -15,7 +17,12 @@ import {
 import { useUiStore } from "@/store/uiStore";
 import type { AppError } from "@/types/error";
 import type { ReviewCard, ReviewStats } from "@/types/review";
-import type { AddVocabParams, ExportResult, ExportVocabParams, VocabEntry } from "@/types/vocab";
+import type {
+  AddVocabParams,
+  ExportResult,
+  ExportVocabParams,
+  VocabEntry,
+} from "@/types/vocab";
 import type { BookMeta } from "@/types/book";
 
 const emptyReviewStats: ReviewStats = {
@@ -53,7 +60,9 @@ interface LibraryState {
   importBooks: (filePaths: string[]) => Promise<ImportBooksResult>;
   removeBook: (bookId: number) => Promise<void>;
   addWordToVocab: (params: AddVocabParams) => Promise<VocabEntry>;
+  deleteVocabEntry: (id: number) => Promise<void>;
   exportVocabEntries: (params: ExportVocabParams) => Promise<ExportResult>;
+  startReviewAgain: () => Promise<ReviewCard[]>;
   submitReview: (vocabId: number, remembered: boolean) => Promise<void>;
 }
 
@@ -71,20 +80,26 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     logger.info("hydrate.start");
     set({ hydrating: true });
 
-    const [books, vocab, reviews, reviewStats, dictStatus] = await Promise.allSettled([
-      listBooks(),
-      listVocab(),
-      getDueReviews(),
-      getReviewStats(),
-      getDictImportStatus(),
-    ]);
+    const [books, vocab, reviews, reviewStats, dictStatus] =
+      await Promise.allSettled([
+        listBooks(),
+        listVocab(),
+        getDueReviews(),
+        getReviewStats(),
+        getDictImportStatus(),
+      ]);
 
     set({
-      books: books.status === "fulfilled" ? books.value.sort(sortBooksByRecent) : [],
+      books:
+        books.status === "fulfilled" ? books.value.sort(sortBooksByRecent) : [],
       vocab: vocab.status === "fulfilled" ? vocab.value : [],
       reviewQueue: reviews.status === "fulfilled" ? reviews.value : [],
-      reviewStats: reviewStats.status === "fulfilled" ? reviewStats.value : emptyReviewStats,
-      dictReady: dictStatus.status === "fulfilled" ? dictStatus.value.ready : false,
+      reviewStats:
+        reviewStats.status === "fulfilled"
+          ? reviewStats.value
+          : emptyReviewStats,
+      dictReady:
+        dictStatus.status === "fulfilled" ? dictStatus.value.ready : false,
       dictTotalEntries:
         dictStatus.status === "fulfilled" ? dictStatus.value.totalEntries : 0,
       hydrating: false,
@@ -94,7 +109,8 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       books: books.status === "fulfilled" ? books.value.length : 0,
       vocab: vocab.status === "fulfilled" ? vocab.value.length : 0,
       reviews: reviews.status === "fulfilled" ? reviews.value.length : 0,
-      dictReady: dictStatus.status === "fulfilled" ? dictStatus.value.ready : false,
+      dictReady:
+        dictStatus.status === "fulfilled" ? dictStatus.value.ready : false,
     });
   },
   importBooks: async (filePaths) => {
@@ -185,6 +201,19 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     });
     return created;
   },
+  deleteVocabEntry: async (id) => {
+    logger.info("deleteVocabEntry.start", { id });
+    await deleteVocab({ id });
+    const nextReviewStats = await getReviewStats().catch(() => null);
+
+    set((state) => ({
+      vocab: state.vocab.filter((item) => item.id !== id),
+      reviewQueue: state.reviewQueue.filter((card) => card.vocabId !== id),
+      reviewStats: nextReviewStats ?? state.reviewStats,
+    }));
+
+    logger.info("deleteVocabEntry.completed", { id });
+  },
   exportVocabEntries: async (params) => {
     logger.info("exportVocabEntries.start", {
       format: params.format,
@@ -195,6 +224,26 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       filePath: result.filePath,
     });
     return result;
+  },
+  startReviewAgain: async () => {
+    logger.info("startReviewAgain.start");
+    set({ reviewBusy: true });
+
+    try {
+      const reviewAgainQueue = await getTodayReviewedReviews();
+      set({ reviewBusy: false });
+      logger.info("startReviewAgain.completed", {
+        count: reviewAgainQueue.length,
+      });
+      return reviewAgainQueue;
+    } catch (error) {
+      set({ reviewBusy: false });
+      logger.error("startReviewAgain.failed", {
+        code: (error as AppError).code,
+        message: (error as AppError).message,
+      });
+      throw error;
+    }
   },
   submitReview: async (vocabId, remembered) => {
     logger.info("submitReview.start", { vocabId, remembered });

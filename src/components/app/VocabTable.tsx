@@ -1,27 +1,28 @@
 import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { EmptyVocabIllustration } from "@/assets/illustrations";
 import { EmptyState } from "@/components/app/EmptyState";
 import { VocabDetailCard } from "@/components/app/VocabDetailCard";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { VocabEntry } from "@/types/vocab";
 
 interface VocabTableProps {
   items: VocabEntry[];
   getSourceBookTitle?: (sourceBookId: number | null) => string | null;
-}
-
-function previewTags(tags: string[]) {
-  return {
-    visible: tags.slice(0, 2),
-    hiddenCount: Math.max(tags.length - 2, 0),
-  };
+  deletingId?: number | null;
+  onDelete?: (item: VocabEntry) => void;
 }
 
 function normalizeEscapedLineBreaks(value: string) {
   return value.replace(/\\r\\n|\\n|\\r/g, "\n");
 }
 
-export function VocabTable({ items, getSourceBookTitle }: VocabTableProps) {
+export function VocabTable({
+  items,
+  getSourceBookTitle,
+  deletingId,
+  onDelete,
+}: VocabTableProps) {
   const [selectedItem, setSelectedItem] = useState<VocabEntry | null>(null);
 
   useEffect(() => {
@@ -51,23 +52,25 @@ export function VocabTable({ items, getSourceBookTitle }: VocabTableProps) {
         <table className="w-full table-fixed border-collapse">
           <colgroup>
             <col className="w-[22%]" />
-            <col className="w-[48%]" />
-            <col className="w-[18%]" />
-            <col className="w-[12%]" />
+            <col className="w-[46%]" />
+            <col className="w-[24%]" />
+            <col className="w-[96px]" />
           </colgroup>
           <thead>
             <tr className="border-b border-ui-border text-left text-xs uppercase tracking-[0.14em] text-ui-text-secondary">
               <th className="px-6 py-4 font-semibold">词汇</th>
               <th className="px-6 py-4 font-semibold">释义</th>
               <th className="px-6 py-4 font-semibold">来源</th>
-              <th className="px-6 py-4 font-semibold">标签</th>
+              <th className="py-4 pl-4 pr-8 text-right font-semibold">
+                操作
+              </th>
             </tr>
           </thead>
           <tbody>
             {items.map((item) => {
-              const tags = previewTags(item.tags);
               const sourceBookTitle = getSourceBookTitle?.(item.sourceBookId);
               const definition = normalizeEscapedLineBreaks(item.definition);
+              const isDeleting = deletingId === item.id;
 
               return (
                 <tr
@@ -103,14 +106,22 @@ export function VocabTable({ items, getSourceBookTitle }: VocabTableProps) {
                       {sourceBookTitle ?? "未知来源"}
                     </p>
                   </td>
-                  <td className="min-w-0 px-6 py-4 align-middle">
-                    <div className="flex min-w-0 flex-wrap gap-1.5">
-                      {tags.visible.map((tag) => (
-                        <Badge key={tag}>#{tag}</Badge>
-                      ))}
-                      {tags.hiddenCount > 0 ? (
-                        <Badge>+{tags.hiddenCount}</Badge>
-                      ) : null}
+                  <td className="py-4 pl-4 pr-8 align-middle">
+                    <div className="flex justify-end">
+                      <Button
+                        aria-label={`删除 ${item.word}`}
+                        className="h-8 w-8 px-0 text-ui-danger hover:bg-ui-danger/10 hover:text-ui-danger"
+                        disabled={isDeleting}
+                        title={`删除 ${item.word}`}
+                        variant="ghost"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDelete?.(item);
+                        }}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </td>
                 </tr>

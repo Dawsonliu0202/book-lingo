@@ -12,7 +12,7 @@ pub async fn get_due_reviews(state: State<'_, AppState>) -> AppResult<Vec<Review
     let now = chrono::Utc::now().timestamp();
     crate::logging::debug("review_commands", "get_due_reviews.start", json!({ "now": now }));
     let items = sqlx::query_as::<_, ReviewCard>(
-        "SELECT review_records.id as review_id, vocab_entries.id as vocab_id, vocab_entries.word, vocab_entries.definition, vocab_entries.context_sentence, review_records.box_level
+        "SELECT review_records.id as review_id, vocab_entries.id as vocab_id, vocab_entries.word, vocab_entries.phonetic, vocab_entries.definition, vocab_entries.context_sentence, review_records.box_level
          FROM review_records
          JOIN vocab_entries ON vocab_entries.id = review_records.vocab_id
          WHERE review_records.next_review_at <= ?
@@ -25,6 +25,36 @@ pub async fn get_due_reviews(state: State<'_, AppState>) -> AppResult<Vec<Review
     crate::logging::debug(
         "review_commands",
         "get_due_reviews.completed",
+        json!({ "count": items.len() }),
+    );
+    Ok(items)
+}
+
+#[tauri::command]
+pub async fn get_today_reviewed_reviews(state: State<'_, AppState>) -> AppResult<Vec<ReviewCard>> {
+    let now = chrono::Utc::now().timestamp();
+    let start_of_day = now - (now % 86_400);
+    crate::logging::debug(
+        "review_commands",
+        "get_today_reviewed_reviews.start",
+        json!({ "startOfDay": start_of_day, "now": now }),
+    );
+
+    let items = sqlx::query_as::<_, ReviewCard>(
+        "SELECT review_records.id as review_id, vocab_entries.id as vocab_id, vocab_entries.word, vocab_entries.phonetic, vocab_entries.definition, vocab_entries.context_sentence, review_records.box_level
+         FROM review_records
+         JOIN vocab_entries ON vocab_entries.id = review_records.vocab_id
+         WHERE review_records.last_reviewed_at IS NOT NULL
+           AND review_records.last_reviewed_at >= ?
+         ORDER BY review_records.last_reviewed_at DESC",
+    )
+    .bind(start_of_day)
+    .fetch_all(&state.db)
+    .await?;
+
+    crate::logging::debug(
+        "review_commands",
+        "get_today_reviewed_reviews.completed",
         json!({ "count": items.len() }),
     );
     Ok(items)

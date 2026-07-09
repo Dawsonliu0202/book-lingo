@@ -94,6 +94,7 @@ fn main() {
             commands::vocab_commands::delete_vocab,
             commands::vocab_commands::export_vocab,
             commands::review_commands::get_due_reviews,
+            commands::review_commands::get_today_reviewed_reviews,
             commands::review_commands::submit_review_result,
             commands::review_commands::get_review_stats,
             commands::settings_commands::get_setting,

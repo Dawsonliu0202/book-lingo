@@ -4,17 +4,20 @@ import { VocabTable } from "@/components/app/VocabTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toUserMessage } from "@/lib/errorMessages";
-import { showMessageDialog } from "@/lib/tauriApi";
+import { confirmDialog, showMessageDialog } from "@/lib/tauriApi";
 import { useLibraryStore } from "@/store/libraryStore";
 import type { AppError } from "@/types/error";
+import type { VocabEntry } from "@/types/vocab";
 
 export function VocabListPage() {
   const [keyword, setKeyword] = useState("");
   const [tagFilter, setTagFilter] = useState("");
   const [bookFilter, setBookFilter] = useState("");
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const deferredKeyword = useDeferredValue(keyword);
   const vocab = useLibraryStore((state) => state.vocab);
   const books = useLibraryStore((state) => state.books);
+  const deleteVocabEntry = useLibraryStore((state) => state.deleteVocabEntry);
   const exportVocabEntries = useLibraryStore(
     (state) => state.exportVocabEntries,
   );
@@ -68,6 +71,25 @@ export function VocabListPage() {
     }
   }
 
+  async function handleDelete(item: VocabEntry) {
+    const confirmed = await confirmDialog(`删除「${item.word}」？`, "warning");
+
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingId(item.id);
+
+    try {
+      await deleteVocabEntry(item.id);
+    } catch (error) {
+      const appError = error as AppError;
+      await showMessageDialog(toUserMessage(appError.code), "error");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <section className="flex h-screen flex-col overflow-hidden">
       <PageHeader
@@ -117,10 +139,12 @@ export function VocabListPage() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-ui-bg">
         <VocabTable
+          deletingId={deletingId}
           getSourceBookTitle={(sourceBookId) =>
             sourceBookId ? (bookTitleById.get(sourceBookId) ?? null) : null
           }
           items={filtered}
+          onDelete={(item) => void handleDelete(item)}
         />
       </div>
     </section>

@@ -7,6 +7,7 @@ pub struct ReviewCard {
     pub review_id: i64,
     pub vocab_id: i64,
     pub word: String,
+    pub phonetic: Option<String>,
     pub definition: String,
     pub context_sentence: Option<String>,
     pub box_level: i64,

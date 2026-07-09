@@ -1,5 +1,5 @@
+import type { ReactNode } from "react";
 import { EmptyReviewIllustration } from "@/assets/illustrations";
-import { EmptyState } from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ReviewCard } from "@/types/review";
@@ -11,6 +11,12 @@ interface ReviewFlashcardProps {
   onRemembered: () => void;
   onForgotten: () => void;
   disabled?: boolean;
+  emptyAction?: ReactNode;
+  emptyTitle?: string;
+}
+
+function normalizeEscapedLineBreaks(value: string) {
+  return value.replace(/\\r\\n|\\n|\\r/g, "\n");
 }
 
 export function ReviewFlashcard({
@@ -20,12 +26,28 @@ export function ReviewFlashcard({
   onRemembered,
   onForgotten,
   disabled = false,
+  emptyAction,
+  emptyTitle = "今日复习完成",
 }: ReviewFlashcardProps) {
   if (!card) {
     return (
-      <EmptyState illustration={EmptyReviewIllustration} title="今日复习完成" />
+      <div className="flex h-full min-h-[360px] items-center justify-center px-6 py-12 text-center">
+        <div className="flex flex-col items-center gap-5">
+          <EmptyReviewIllustration className="h-auto w-[180px] max-w-full" />
+          <h2 className="whitespace-nowrap font-ui text-base font-semibold text-ui-text-primary">
+            {emptyTitle}
+          </h2>
+          {emptyAction ? <div className="pt-1">{emptyAction}</div> : null}
+        </div>
+      </div>
     );
   }
+
+  const definition = normalizeEscapedLineBreaks(card.definition);
+  const contextSentence = card.contextSentence
+    ? normalizeEscapedLineBreaks(card.contextSentence)
+    : null;
+  const phonetic = card.phonetic?.trim();
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -36,16 +58,30 @@ export function ReviewFlashcard({
         {!flipped ? (
           <div>
             <p className="font-reading text-4xl font-semibold">{card.word}</p>
+            {phonetic ? (
+              <p className="mt-3 font-reading text-base text-ui-text-secondary">
+                {phonetic}
+              </p>
+            ) : null}
             <p className="mt-6 text-xs uppercase tracking-[0.18em] text-ui-text-secondary">
               点击翻面查看答案
             </p>
           </div>
         ) : (
           <div className="space-y-5">
-            <p className="font-reading text-3xl font-semibold">{card.word}</p>
-            <p className="text-base leading-8">{card.definition}</p>
-            <p className="rounded-xl bg-ui-bg px-4 py-4 text-sm italic leading-7 text-ui-text-secondary">
-              {card.contextSentence ?? "暂无语境例句"}
+            <div>
+              <p className="font-reading text-3xl font-semibold">{card.word}</p>
+              {phonetic ? (
+                <p className="mt-2 font-reading text-sm text-ui-text-secondary">
+                  {phonetic}
+                </p>
+              ) : null}
+            </div>
+            <p className="whitespace-pre-line break-words text-base leading-8 [overflow-wrap:anywhere]">
+              {definition}
+            </p>
+            <p className="whitespace-pre-line break-words rounded-xl bg-ui-bg px-4 py-4 text-sm italic leading-7 text-ui-text-secondary [overflow-wrap:anywhere]">
+              {contextSentence ?? "暂无语境例句"}
             </p>
           </div>
         )}

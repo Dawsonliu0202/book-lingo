@@ -243,6 +243,14 @@ export async function getDueReviews(): Promise<ReviewCard[]> {
   return safeInvoke("get_due_reviews");
 }
 
+export async function getTodayReviewedReviews(): Promise<ReviewCard[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+
+  return safeInvoke("get_today_reviewed_reviews");
+}
+
 export async function submitReviewResult(
   params: SubmitReviewResultParams,
 ): Promise<ReviewRecordResult> {

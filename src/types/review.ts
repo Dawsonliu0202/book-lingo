@@ -2,6 +2,7 @@ export interface ReviewCard {
   reviewId: number;
   vocabId: number;
   word: string;
+  phonetic: string | null;
   definition: string;
   contextSentence: string | null;
   boxLevel: number;
@@ -25,4 +26,3 @@ export interface ReviewStats {
   last7DaysNewVocab: number[];
   last7DaysAccuracy: number[];
 }
-
