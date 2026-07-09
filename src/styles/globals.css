@@ -38,6 +38,110 @@
 }
 
 @layer components {
+  .app-scroll-ruler-scope,
+  .app-scroll-ruler-scope * {
+    scrollbar-width: none;
+  }
+
+  .app-scroll-ruler-scope::-webkit-scrollbar,
+  .app-scroll-ruler-scope *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
+  .scroll-ruler {
+    position: fixed;
+    top: 50%;
+    right: 8px;
+    z-index: 21;
+    display: flex;
+    width: 36px;
+    height: min(62vh, 460px);
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .scroll-ruler-track {
+    position: relative;
+    width: 100%;
+    height: min(62%, 280px);
+    min-height: 168px;
+    max-height: 280px;
+    cursor: pointer;
+    outline: none;
+    pointer-events: auto;
+  }
+
+  .scroll-ruler-track:focus-visible {
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px rgba(74, 124, 110, 0.16);
+  }
+
+  .scroll-ruler-tick,
+  .scroll-ruler-current {
+    position: absolute;
+    right: 12px;
+    display: block;
+    border-radius: 999px;
+    transform: translateY(-50%);
+  }
+
+  .scroll-ruler-tick {
+    width: 11px;
+    height: 1px;
+    background: rgba(15, 23, 42, 0.2);
+  }
+
+  .scroll-ruler-tick-strong {
+    width: 12px;
+    background: rgba(15, 23, 42, 0.27);
+  }
+
+  .scroll-ruler-current {
+    right: 10px;
+    width: 14px;
+    height: 2px;
+    background: rgba(15, 23, 42, 0.68);
+    cursor: grab;
+    transition:
+      top 150ms ease-out,
+      background 150ms ease-out;
+  }
+
+  .scroll-ruler-current-dragging {
+    cursor: grabbing;
+    transition-duration: 40ms;
+  }
+
+  html[data-reading-theme="night"] .scroll-ruler-tick {
+    background: rgba(226, 232, 240, 0.22);
+  }
+
+  html[data-reading-theme="night"] .scroll-ruler-tick-strong {
+    background: rgba(226, 232, 240, 0.3);
+  }
+
+  html[data-reading-theme="night"] .scroll-ruler-current {
+    background: rgba(226, 232, 240, 0.72);
+  }
+
+  @media (max-width: 760px) {
+    .scroll-ruler {
+      right: 4px;
+      width: 32px;
+    }
+
+    .scroll-ruler-tick {
+      right: 10px;
+    }
+
+    .scroll-ruler-current {
+      right: 8px;
+    }
+  }
+
   .reader-style-popover {
     opacity: 0;
     pointer-events: none;

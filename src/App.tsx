@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { SidebarNav } from "@/components/app/SidebarNav";
+import { VerticalScrollRuler } from "@/components/app/VerticalScrollRuler";
 import { initializeLogging, createLogger } from "@/lib/logger";
 import { ReaderPage } from "@/pages/Reader/ReaderPage";
 import { ReviewPage } from "@/pages/Review/ReviewPage";
@@ -24,6 +25,7 @@ export default function App() {
   const readingTheme = useUiStore((state) => state.readingTheme);
   const hydrate = useLibraryStore((state) => state.hydrate);
   const hydrateSettings = useUiStore((state) => state.hydrateSettings);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   const ActivePage = useMemo(() => pageMap[currentPage], [currentPage]);
 
@@ -41,8 +43,12 @@ export default function App() {
     <div className="min-h-screen bg-ui-bg font-ui text-ui-text-primary">
       <div className="flex min-h-screen">
         <SidebarNav />
-        <main className="min-w-0 flex-1 overflow-hidden">
+        <main
+          ref={mainRef}
+          className="app-scroll-ruler-scope min-w-0 flex-1 overflow-hidden"
+        >
           <ActivePage />
+          <VerticalScrollRuler rootRef={mainRef} refreshKey={currentPage} />
         </main>
       </div>
     </div>
