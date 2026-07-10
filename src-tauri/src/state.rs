@@ -2,7 +2,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Manager};
+use tauri::{path::BaseDirectory, AppHandle, Manager};
 
 use crate::db;
 use crate::error::{AppError, AppResult};
@@ -43,10 +43,21 @@ impl AppState {
         let books_dir = app_dir.join("books");
         let covers_dir = app_dir.join("covers");
         let exports_dir = app_dir.join("exports");
-        let dict_resource_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("resources")
-            .join("ecdict.csv");
-        let dict_resource_signature = compute_file_sha256(&dict_resource_path)?;
+        let dict_resource_path = app
+            .path()
+            .resolve("resources/ecdict.csv", BaseDirectory::Resource)
+            .map_err(|error| {
+                AppError::unknown(format!("resolve dictionary resource failed: {error}"))
+            })?;
+        let dict_resource_signature =
+            compute_file_sha256(&dict_resource_path).map_err(|error| {
+                AppError::unknown(format!(
+                    "read dictionary resource failed: path={}, code={}, message={}",
+                    dict_resource_path.display(),
+                    error.code,
+                    error.message
+                ))
+            })?;
         std::fs::create_dir_all(&books_dir)?;
         std::fs::create_dir_all(&covers_dir)?;
         std::fs::create_dir_all(&exports_dir)?;

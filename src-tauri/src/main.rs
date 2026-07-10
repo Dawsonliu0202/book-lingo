@@ -40,8 +40,24 @@ fn main() {
         .setup(|app| {
             crate::logging::info("main", "app.setup.start", json!({}));
             let app_handle = app.handle().clone();
-            let state = tauri::async_runtime::block_on(AppState::initialize(&app_handle))
-                .expect("failed to initialize application state");
+            let state = match tauri::async_runtime::block_on(AppState::initialize(&app_handle)) {
+                Ok(state) => state,
+                Err(error) => {
+                    crate::logging::error(
+                        "main",
+                        "app.state.initialize.failed",
+                        json!({
+                            "code": error.code,
+                            "message": error.message,
+                        }),
+                    );
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        "failed to initialize application state",
+                    )
+                    .into());
+                }
+            };
             let bootstrap_state = state.clone();
 
             crate::logging::info(
@@ -57,8 +73,11 @@ fn main() {
 
             tauri::async_runtime::spawn(async move {
                 crate::logging::info("main", "dictionary.bootstrap.spawned", json!({}));
-                if let Err(error) =
-                    language_provider::dict_loader::bootstrap_dictionary(&app_handle, &bootstrap_state).await
+                if let Err(error) = language_provider::dict_loader::bootstrap_dictionary(
+                    &app_handle,
+                    &bootstrap_state,
+                )
+                .await
                 {
                     crate::logging::error(
                         "main",
