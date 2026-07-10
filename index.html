@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>BookLingo — 一款开源的外文电子书辅助阅读器</title>
+<meta name="description" content="BookLingo：悬浮生词即刻查词，离线词典全内置，配合卡盒式复习记住每一个生词。基于 Tauri v2 · Rust · React 构建的开源桌面阅读应用。">
+<link rel="icon" href="./assets/app-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* 封面（深色）token —— 呼应产品内的"夜间阅读主题" */
+  --cover-bg-1: #234A3E;
+  --cover-bg-2: #142B23;
+  --cover-ink: #F3EEE0;
+  --cover-ink-dim: #BFCFC7;
+  --cover-accent: #E7A93C;
+  --cover-rule: rgba(243,238,224,0.16);
+
+  /* 内页（浅色）token —— 呼应产品内的"日间阅读主题" */
+  --paper: #FAF6EC;
+  --paper-deep: #F1E9D6;
+  --ink: #221F1A;
+  --ink-dim: #6B6862;
+  --pine: #2F5D50;
+  --pine-soft: #E3EDE7;
+  --amber: #C97B1F;
+  --amber-soft: #F5E6C8;
+  --rule: #E3DCC8;
+
+  --f-display: 'Fraunces', serif;
+  --f-body: 'Inter', sans-serif;
+  --f-mono: 'JetBrains Mono', monospace;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body { font-family:var(--f-body); background:var(--paper); color:var(--ink); line-height:1.6; overflow-x:hidden; }
+img,svg { display:block; }
+a { color:inherit; text-decoration:none; }
+
+.eyebrow { font-family:var(--f-mono); font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; }
+.section { position:relative; padding:120px 8vw; }
+.section-inner { max-width:1160px; margin:0 auto; }
+
+/* ============ 顶部导航：常驻深色书脊条 ============ */
+.spine-nav {
+  position:fixed; top:0; left:0; right:0; z-index:100; height:60px;
+  display:flex; align-items:center; padding:0 5vw; gap:32px;
+  background: rgba(20,43,35,0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom:1px solid var(--cover-rule);
+  transition: transform .32s cubic-bezier(.4,0,.2,1);
+}
+.spine-nav.nav-hidden { transform: translateY(-100%); }
+/* 阅读进度书签条：贴在导航栏下方，用书签色标示当前浏览进度 */
+.reading-progress { position:fixed; top:60px; left:0; right:0; height:2.5px; z-index:100; background:rgba(20,43,35,0.35); }
+.reading-progress-fill { height:100%; width:0%; background:var(--cover-accent); transition: width .1s linear; }
+.spine-nav .wordmark { font-family:var(--f-display); font-weight:600; font-size:19px; color:var(--cover-ink); display:flex; align-items:center; gap:9px; }
+.spine-nav .wordmark .mark { width:24px; height:24px; flex-shrink:0; border-radius:6px; }
+.spine-nav .wordmark em { font-style:italic; font-weight:500; color:var(--cover-accent); }
+.spine-nav .wordmark .wordmark-sub { font-family:var(--f-mono); font-weight:400; font-size:10.5px; color:var(--cover-ink-dim); letter-spacing:.04em; margin-left:2px; padding-left:10px; border-left:1px solid var(--cover-rule); }
+.spine-nav .links { display:flex; gap:26px; margin-left:8px; }
+.spine-nav .links a { font-size:13px; color:var(--cover-ink-dim); position:relative; padding-bottom:3px; transition:color .2s; }
+.spine-nav .links a::after { content:''; position:absolute; left:0; bottom:0; width:0; height:1px; background:var(--cover-accent); transition:width .25s ease; }
+.spine-nav .links a:hover { color:var(--cover-ink); }
+.spine-nav .links a:hover::after { width:100%; }
+.spine-nav .spacer { flex:1; }
+.nav-cta { font-family:var(--f-mono); font-size:12px; color:var(--cover-bg-2); background:var(--cover-accent); padding:8px 16px; border-radius:6px; display:flex; align-items:center; gap:6px; transition: transform .18s ease; }
+.nav-cta:hover { transform: translateY(-1px); }
+.nav-cta svg { width:13px; height:13px; }
+
+/* ============ 封面 / Hero ============ */
+.cover {
+  position:relative; min-height:100vh; padding:150px 8vw 0;
+  background: radial-gradient(ellipse 900px 600px at 18% 8%, #2E5D4E 0%, transparent 60%), linear-gradient(160deg, var(--cover-bg-1), var(--cover-bg-2));
+  color: var(--cover-ink); overflow:hidden; display:flex; align-items:center;
+}
+.cover-inner { max-width:1160px; margin:0 auto; display:grid; grid-template-columns:1.05fr 0.95fr; gap:64px; align-items:center; width:100%; padding-bottom:100px; position:relative; z-index:2; }
+/* 噪点纹理：模拟封面布面质感，叠在渐变之上但在内容之下 */
+.cover-grain { position:absolute; inset:0; opacity:0.05; pointer-events:none; z-index:1; mix-blend-mode:overlay; }
+/* 鼠标跟随的柔光聚光灯，增加封面层次感 */
+.cover-spotlight { position:absolute; inset:0; z-index:1; pointer-events:none; opacity:0; transition:opacity .4s ease; background: radial-gradient(circle 420px at var(--mx,50%) var(--my,40%), rgba(231,169,60,0.14), transparent 70%); }
+.cover:hover .cover-spotlight { opacity:1; }
+.cover-eyebrow { color:var(--cover-accent); margin-bottom:22px; opacity:0; animation: fadeUp .7s ease .1s forwards; }
+.cover h1 {
+  font-family:var(--f-display); font-weight:500; font-size:clamp(34px, 4.6vw, 54px); line-height:1.18;
+  letter-spacing:-.01em; margin-bottom:22px; opacity:0; animation: fadeUp .8s ease .25s forwards;
+}
+.cover h1 em { font-style:italic; font-weight:400; color:var(--cover-accent); }
+.cover-sub { font-size:16px; color:var(--cover-ink-dim); max-width:440px; margin-bottom:36px; opacity:0; animation: fadeUp .8s ease .4s forwards; }
+.cover-ctas { display:flex; gap:14px; margin-bottom:44px; opacity:0; animation: fadeUp .8s ease .55s forwards; }
+.btn { font-family:var(--f-body); font-size:14px; font-weight:600; padding:13px 24px; border-radius:8px; display:inline-flex; align-items:center; gap:9px; cursor:pointer; border:none; transition: transform .18s ease, box-shadow .18s ease; }
+.btn:hover { transform: translateY(-2px); }
+.btn-primary { background:var(--cover-accent); color:#2A2005; box-shadow:0 8px 24px rgba(231,169,60,0.22); }
+.btn-outline { background:transparent; color:var(--cover-ink); border:1px solid var(--cover-rule); }
+.btn svg { width:16px; height:16px; }
+.stack-badges { display:flex; gap:10px; opacity:0; animation: fadeUp .8s ease .7s forwards; }
+.stack-badge { font-family:var(--f-mono); font-size:11px; color:var(--cover-ink-dim); border:1px solid var(--cover-rule); padding:5px 10px; border-radius:5px; }
+
+@keyframes fadeUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+
+/* 悬浮译词实时演示（Hero 焦点） */
+.demo-card {
+  background: rgba(243,238,224,0.06); border:1px solid var(--cover-rule); border-radius:16px;
+  padding:34px 32px; opacity:0; animation: fadeUp 1s ease .5s forwards; position:relative;
+}
+.demo-label { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+.demo-label .eyebrow { color:var(--cover-ink-dim); }
+.demo-dots { display:flex; gap:5px; }
+.demo-dots span { width:7px; height:7px; border-radius:50%; background:var(--cover-rule); }
+.demo-text {
+  font-family:var(--f-display); font-size:19px; line-height:1.85; color:var(--cover-ink);
+}
+.demo-word { cursor:pointer; border-radius:3px; padding:0 1px; position:relative; transition: background .15s; }
+.demo-word:hover { background: rgba(231,169,60,0.28); }
+.demo-word.lit { background: rgba(231,169,60,0.28); }
+.demo-bubble {
+  position:absolute; background:var(--paper); color:var(--ink); border-radius:9px; padding:10px 13px;
+  font-family:var(--f-body); font-size:12.5px; width:200px; box-shadow:0 14px 30px rgba(0,0,0,0.35);
+  opacity:0; transform:translateY(4px) scale(.96); pointer-events:none; transition:opacity .15s, transform .15s; z-index:5;
+}
+.demo-bubble.show { opacity:1; transform:translateY(0) scale(1); }
+.demo-bubble b { font-family:var(--f-mono); color:var(--amber); font-size:11px; display:block; margin-bottom:3px; }
+.demo-hint { margin-top:20px; font-size:11.5px; color:var(--cover-ink-dim); }
+
+/* 封面到内页的"翻页"过渡 */
+.page-turn { position:absolute; left:0; right:0; bottom:-1px; z-index:3; height:64px; pointer-events:none; }
+.page-turn svg { position:absolute; bottom:0; left:0; width:100%; height:64px; filter: drop-shadow(0 -6px 14px rgba(0,0,0,0.16)); }
+
+/* ============ 内页通用章节样式 ============ */
+.chapter { background:var(--paper); scroll-margin-top:78px; }
+.chapter-eyebrow { color:var(--amber); margin-bottom:16px; }
+.chapter h2 { font-family:var(--f-display); font-weight:500; font-size:clamp(26px,3vw,36px); margin-bottom:18px; letter-spacing:-.01em; }
+.chapter p.lead { color:var(--ink-dim); font-size:15px; max-width:460px; margin-bottom:8px; }
+.chapter-grid { display:grid; grid-template-columns:1fr 1fr; gap:72px; align-items:center; }
+.chapter-grid.reverse .chapter-copy { order:2; }
+.reveal { opacity:0; transform:translateY(28px); transition:opacity .8s cubic-bezier(.16,1,.3,1), transform .8s cubic-bezier(.16,1,.3,1); }
+.reveal.in { opacity:1; transform:translateY(0); }
+
+/* 键盘可访问性：可见的焦点态 */
+a:focus-visible, button:focus-visible, .t-swatch:focus-visible, .flashcard-demo:focus-visible {
+  outline:2px solid var(--amber); outline-offset:3px; border-radius:6px;
+}
+
+/* 主按钮的光泽扫过效果 */
+.btn-primary { position:relative; overflow:hidden; }
+.btn-primary::after {
+  content:''; position:absolute; top:0; left:-60%; width:40%; height:100%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.45), transparent);
+  transform: skewX(-18deg); transition: left .55s ease;
+}
+.btn-primary:hover::after { left:130%; }
+
+/* Chapter 1 — 书架 mock */
+.mini-shelf { background:var(--paper-deep); border:1px solid var(--rule); border-radius:14px; padding:24px; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.mini-book { border-radius:6px; height:120px; position:relative; overflow:hidden; }
+.mini-book::after { content:''; position:absolute; bottom:0; left:0; right:0; height:26%; background:rgba(0,0,0,0.14); }
+
+/* Chapter 2 — 悬浮即译 大展示 */
+.reader-mock { background:var(--paper-deep); border:1px solid var(--rule); border-radius:16px; padding:36px 40px; position:relative; }
+.reader-mock-text { font-family:var(--f-display); font-size:18px; line-height:1.9; color:var(--ink); }
+.rm-word { cursor:pointer; border-radius:3px; padding:0 1px; transition: background .15s; }
+.rm-word:hover, .rm-word.lit2 { background: rgba(201,123,31,0.16); }
+.reader-mock-sidebar {
+  position:absolute; right:-6px; top:50%; transform:translateY(-50%) translateX(0); width:180px;
+  background:var(--paper); border:1px solid var(--rule); border-radius:12px; padding:16px 18px;
+  box-shadow:0 16px 34px rgba(0,0,0,0.10); opacity:0; transition:opacity .4s ease, transform .4s ease;
+}
+.reader-mock-sidebar.show { opacity:1; transform:translateY(-50%) translateX(18px); }
+.rms-word { font-family:var(--f-display); font-weight:600; font-size:17px; }
+.rms-phon { font-family:var(--f-mono); font-size:11px; color:var(--amber); margin:2px 0 8px; }
+.rms-def { font-size:12.5px; color:var(--ink-dim); line-height:1.5; }
+
+/* Chapter 3 — flashcard */
+.flash-wrap { display:flex; flex-direction:column; align-items:center; gap:20px; }
+.flashcard-demo {
+  width:280px; height:170px; background:var(--paper); border:1px solid var(--rule); border-radius:14px;
+  display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 10px 26px rgba(0,0,0,0.06);
+  font-family:var(--f-display); text-align:center; padding:0 24px; position:relative;
+}
+.flashcard-demo .front { font-size:26px; font-weight:600; }
+.flashcard-demo .back { display:none; font-size:14px; line-height:1.7; font-family:var(--f-body); color:var(--ink-dim); }
+.flashcard-demo.flipped .front { display:none; }
+.flashcard-demo.flipped .back { display:block; }
+.flash-hint { font-size:11.5px; color:var(--ink-dim); }
+.box-track { display:flex; gap:6px; margin-top:8px; }
+.box-track .box { width:34px; height:26px; border-radius:6px; background:var(--paper-deep); border:1px solid var(--rule); display:flex; align-items:center; justify-content:center; font-family:var(--f-mono); font-size:11px; color:var(--ink-dim); transition: all .3s; }
+.box-track .box.active { background:var(--pine); color:#fff; border-color:var(--pine); }
+
+/* Chapter 4 — 主题切换 */
+.theme-demo-preview {
+  border-radius:14px; padding:30px 28px; transition: background .3s, color .3s; height:200px;
+  font-family:var(--f-display); font-size:15px; line-height:1.85; border:1px solid var(--rule);
+}
+.theme-swatch-row { display:flex; gap:10px; margin-top:20px; }
+.t-swatch { width:34px; height:34px; border-radius:50%; cursor:pointer; border:2px solid transparent; transition:.15s; }
+.t-swatch.active { border-color:var(--pine); box-shadow:0 0 0 3px var(--pine-soft); }
+
+/* ============ 统计条（深色，呼应封面） ============ */
+.stats-band {
+  background: linear-gradient(160deg, var(--cover-bg-1), var(--cover-bg-2)); color:var(--cover-ink);
+  padding:80px 8vw; display:grid; grid-template-columns:repeat(4,1fr); gap:40px; text-align:center;
+}
+.stat-num { font-family:var(--f-display); font-size:clamp(28px,3.4vw,42px); color:var(--cover-accent); font-weight:500; }
+.stat-label { font-family:var(--f-mono); font-size:11px; color:var(--cover-ink-dim); margin-top:8px; letter-spacing:.04em; }
+
+/* ============ 版记（Colophon）============ */
+.colophon { background:var(--cover-bg-2); color:var(--cover-ink-dim); padding:64px 8vw 44px; }
+.colophon-inner { max-width:1160px; margin:0 auto; display:flex; justify-content:space-between; align-items:flex-start; gap:40px; border-top:1px solid var(--cover-rule); padding-top:44px; }
+.colophon-text { font-size:13px; line-height:1.9; max-width:420px; }
+.colophon-text b { color:var(--cover-ink); font-weight:500; }
+.colophon-links { display:flex; gap:28px; }
+.colophon-links a { font-size:13px; color:var(--cover-ink-dim); transition:color .2s; }
+.colophon-links a:hover { color:var(--cover-ink); }
+.colophon-bottom { max-width:1160px; margin:26px auto 0; display:flex; justify-content:space-between; font-family:var(--f-mono); font-size:11px; color:var(--cover-ink-dim); opacity:.7; }
+
+@media (max-width: 860px) {
+  .cover-inner, .chapter-grid { grid-template-columns:1fr; }
+  .chapter-grid.reverse .chapter-copy { order:0; }
+  .spine-nav .links { display:none; }
+  .stats-band { grid-template-columns:repeat(2,1fr); }
+  .reader-mock-sidebar { display:none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration:0.001ms !important; transition-duration:0.001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<nav class="spine-nav">
+  <div class="wordmark">
+    <img class="mark" src="./assets/app-icon.png" alt="">
+    Book<em>Lingo</em><span class="wordmark-sub">外文阅读伴侣</span>
+  </div>
+  <div class="links">
+    <a href="#ch1">书架</a>
+    <a href="#ch2">悬浮即译</a>
+    <a href="#ch3">生词与背诵</a>
+    <a href="#ch4">阅读心境</a>
+  </div>
+  <div class="spacer"></div>
+  <a class="nav-cta" href="https://github.com/Dawsonliu0202/book-lingo" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-1.05-.01-1.9-2.78.62-3.37-1.22-3.37-1.22-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.65.34-1.11.62-1.36-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.32.1-2.75 0 0 .84-.28 2.75 1.06a9.3 9.3 0 015 0c1.91-1.34 2.75-1.06 2.75-1.06.55 1.43.2 2.49.1 2.75.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.35.31.66.93.66 1.88 0 1.36-.01 2.46-.01 2.79 0 .27.18.6.69.49A10.03 10.03 0 0022 12.25C22 6.58 17.52 2 12 2z"/></svg>
+    GitHub
+  </a>
+</nav>
+<div class="reading-progress"><div class="reading-progress-fill" id="readingProgressFill"></div></div>
+
+<!-- ============ 封面 ============ -->
+<header class="cover" id="coverHeader">
+  <svg class="cover-grain" width="100%" height="100%">
+    <filter id="grainFilter"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <rect width="100%" height="100%" filter="url(#grainFilter)"/>
+  </svg>
+  <div class="cover-spotlight" id="coverSpotlight"></div>
+  <div class="cover-inner">
+    <div>
+      <div class="eyebrow cover-eyebrow">BOOKLINGO · TAURI · RUST · REACT — 开源桌面应用</div>
+      <h1>读原文，<br>不必停下来<em>查词</em>。</h1>
+      <p class="cover-sub">鼠标停在生词上，音标、释义、例句原地浮出来；顺手收进生词表，用卡盒式复习慢慢记住。核心功能全部离线可用。</p>
+      <div class="cover-ctas">
+        <a class="btn btn-primary" href="https://github.com/Dawsonliu0202/book-lingo/releases" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v14M6 11l6 6 6-6M4 21h16"/></svg>
+          下载最新版本
+        </a>
+        <a class="btn btn-outline" href="https://github.com/Dawsonliu0202/book-lingo" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
+          查看源码
+        </a>
+      </div>
+      <div class="stack-badges">
+        <span class="stack-badge">tauri v2</span>
+        <span class="stack-badge">rust</span>
+        <span class="stack-badge">react</span>
+        <span class="stack-badge">ecdict 离线词典</span>
+      </div>
+    </div>
+
+    <div class="demo-card">
+      <div class="demo-label">
+        <span class="eyebrow">LIVE DEMO · 试着把鼠标移到下面的生词上</span>
+        <div class="demo-dots"><span></span><span></span><span></span></div>
+      </div>
+      <div class="demo-text" id="demoText">
+        It is a truth <span class="demo-word" data-w="universally">universally</span> acknowledged, that a single man in possession of a good <span class="demo-word lit" data-w="fortune">fortune</span> must be in want of a wife. However little known the <span class="demo-word" data-w="feelings">feelings</span> of such a man may be, this truth is so well <span class="demo-word" data-w="fixed">fixed</span> in the minds of the surrounding families.
+      </div>
+      <div class="demo-bubble" id="demoBubble"></div>
+      <div class="demo-hint">来自《Pride and Prejudice》· 悬浮任意高亮词试试</div>
+    </div>
+  </div>
+
+  <div class="page-turn">
+    <svg viewBox="0 0 1440 64" preserveAspectRatio="none">
+      <path d="M0,64 C240,10 480,58 720,30 C960,4 1200,50 1440,20 L1440,64 Z" fill="#FAF6EC"/>
+    </svg>
+  </div>
+</header>
+
+<!-- ============ Chapter 1 · 书架 ============ -->
+<section class="chapter section" id="ch1">
+  <div class="section-inner chapter-grid">
+    <div class="chapter-copy reveal">
+      <div class="eyebrow chapter-eyebrow">CHAPTER 1</div>
+      <h2>先把书放进书架</h2>
+      <p class="lead">拖进一个 EPUB 文件，或者点击导入。封面、目录、上次读到哪一页——都会自动记好，下次点开接着读。</p>
+    </div>
+    <div class="reveal">
+      <div class="mini-shelf">
+        <div class="mini-book" style="background:#4A7C6E;"></div>
+        <div class="mini-book" style="background:#B8763A;"></div>
+        <div class="mini-book" style="background:#7C8FA0;"></div>
+        <div class="mini-book" style="background:#8A6FA0;"></div>
+        <div class="mini-book" style="background:#5C7C6E;"></div>
+        <div class="mini-book" style="background:#A0705C;"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Chapter 2 · 悬浮即译 ============ -->
+<section class="chapter section" id="ch2" style="background:var(--paper-deep);">
+  <div class="section-inner chapter-grid reverse">
+    <div class="chapter-copy reveal">
+      <div class="eyebrow chapter-eyebrow">CHAPTER 2</div>
+      <h2>遇到生词，鼠标别挪开</h2>
+      <p class="lead">悬停在单词上，音标和释义立刻浮出来；点一下，右侧展开完整释义、语境例句和词形变化。词典数据全部存在本地，离线也能查。</p>
+    </div>
+    <div class="reveal">
+      <div class="reader-mock">
+        <div class="reader-mock-text">
+          "My dear Mr. Bennet," said his lady, "have you heard that Netherfield is <span class="rm-word" data-w="let">let</span> at last?" Mr. Bennet <span class="rm-word lit2" id="rmHero" data-w="replied">replied</span> that he had not.
+        </div>
+        <div class="reader-mock-sidebar show" id="rmSidebar">
+          <div class="rms-word">replied</div>
+          <div class="rms-phon">/rɪˈplaɪd/</div>
+          <div class="rms-def">回答；回复（reply 的过去式）</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Chapter 3 · 生词与背诵 ============ -->
+<section class="chapter section" id="ch3">
+  <div class="section-inner chapter-grid">
+    <div class="chapter-copy reveal">
+      <div class="eyebrow chapter-eyebrow">CHAPTER 3</div>
+      <h2>读到的词，别让它只读一次</h2>
+      <p class="lead">点「加入生词表」，连同当时的上下文例句一起存下来。复习用的是轻量卡盒制——记住了就升一级、间隔拉长；没记住就退回第一级，重新来。</p>
+    </div>
+    <div class="reveal">
+      <div class="flash-wrap">
+        <div class="flashcard-demo" id="flashDemo" tabindex="0" role="button" aria-label="翻转卡片查看释义">
+          <div class="front">ambiguous</div>
+          <div class="back"><b>模糊不清的；有歧义的</b><br>"The instructions were ambiguous."</div>
+        </div>
+        <div class="flash-hint" id="flashHint">点击卡片翻面 → 选择「记住了」或「没记住」</div>
+        <div class="box-track" id="boxTrack"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Chapter 4 · 阅读心境 ============ -->
+<section class="chapter section" id="ch4" style="background:var(--paper-deep);">
+  <div class="section-inner chapter-grid reverse">
+    <div class="chapter-copy reveal">
+      <div class="eyebrow chapter-eyebrow">CHAPTER 4</div>
+      <h2>白天、夜里、护眼、纸感</h2>
+      <p class="lead">四套配色对应不同的光线和状态。切换的时候，界面其它地方不会跟着变——阅读主题只管阅读这一件事。</p>
+    </div>
+    <div class="reveal">
+      <div class="theme-demo-preview" id="themePreview">
+        It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife.
+      </div>
+      <div class="theme-swatch-row">
+        <div class="t-swatch active" data-bg="#FAF9F6" data-ink="#2B2B2B" title="日间" tabindex="0" role="button" aria-label="日间主题"></div>
+        <div class="t-swatch" data-bg="#1C1C1E" data-ink="#D8D6D0" title="夜间" tabindex="0" role="button" aria-label="夜间主题"></div>
+        <div class="t-swatch" data-bg="#E9EFE3" data-ink="#33361F" title="护眼" style="background:#E9EFE3;" tabindex="0" role="button" aria-label="护眼主题"></div>
+        <div class="t-swatch" data-bg="#F1E9D8" data-ink="#3A2E22" title="纸感" style="background:#F1E9D8;" tabindex="0" role="button" aria-label="纸感主题"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 统计条 ============ -->
+<section class="stats-band">
+  <div class="reveal"><div class="stat-num" data-count="770000">0</div><div class="stat-label">ECDICT 离线词条</div></div>
+  <div class="reveal"><div class="stat-num" data-count="5">0</div><div class="stat-label">卡盒复习梯度</div></div>
+  <div class="reveal"><div class="stat-num" data-count="4">0</div><div class="stat-label">阅读主题</div></div>
+  <div class="reveal"><div class="stat-num">0</div><div class="stat-label">核心功能所需网络请求</div></div>
+</section>
+
+<!-- ============ 版记 Colophon ============ -->
+<footer class="colophon">
+  <div class="colophon-inner">
+    <div class="colophon-text">
+      本书用 <b>Tauri v2</b>、<b>Rust</b> 与 <b>React</b> 排版印制。<br>
+      离线词典数据来自 <b>ECDICT</b>。<br>
+      以 <b>MIT</b> 协议开源，欢迎印刷、翻阅与改写。
+    </div>
+    <div class="colophon-links">
+      <a href="https://github.com/Dawsonliu0202/book-lingo" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Dawsonliu0202/book-lingo/releases" target="_blank" rel="noopener">下载</a>
+      <a href="https://github.com/Dawsonliu0202/book-lingo/tree/main/docs" target="_blank" rel="noopener">文档</a>
+      <a href="https://github.com/Dawsonliu0202/book-lingo/issues" target="_blank" rel="noopener">反馈</a>
+    </div>
+  </div>
+  <div class="colophon-bottom">
+    <span>BookLingo © 2026</span>
+    <span>v0.1.0</span>
+  </div>
+</footer>
+
+<script>
+// ============ 是否偏好减少动效 ============
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ============ 阅读进度书签条 + 导航自动隐藏（呼应产品内阅读页的沉浸式工具栏交互） ============
+const spineNav = document.querySelector('.spine-nav');
+const progressFill = document.getElementById('readingProgressFill');
+let lastScrollY = window.scrollY;
+window.addEventListener('scroll', () => {
+  const scrollY = window.scrollY;
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  progressFill.style.width = (docHeight > 0 ? (scrollY / docHeight) * 100 : 0) + '%';
+
+  if (scrollY > 140) {
+    if (scrollY > lastScrollY) {
+      spineNav.classList.add('nav-hidden'); // 向下滚动时隐藏，让阅读区域更沉浸
+    } else {
+      spineNav.classList.remove('nav-hidden'); // 向上滚动时重新出现
+    }
+  } else {
+    spineNav.classList.remove('nav-hidden');
+  }
+  lastScrollY = scrollY;
+}, { passive: true });
+
+// ============ 封面鼠标跟随聚光灯 ============
+const coverHeader = document.getElementById('coverHeader');
+if (!prefersReducedMotion) {
+  coverHeader.addEventListener('mousemove', (e) => {
+    const rect = coverHeader.getBoundingClientRect();
+    coverHeader.style.setProperty('--mx', ((e.clientX - rect.left) / rect.width * 100) + '%');
+    coverHeader.style.setProperty('--my', ((e.clientY - rect.top) / rect.height * 100) + '%');
+  });
+}
+
+// ============ Hero 实时悬浮译词演示 ============
+const demoDict = {
+  universally: { phon:'/ˌjuːnɪˈvɜːsəli/', def:'普遍地；全体地' },
+  fortune: { phon:'/ˈfɔːtʃən/', def:'财富；运气；命运' },
+  feelings: { phon:'/ˈfiːlɪŋz/', def:'感情；情感（feeling 的复数）' },
+  fixed: { phon:'/fɪkst/', def:'固定的；确定的' },
+};
+const demoBubble = document.getElementById('demoBubble');
+const demoText = document.getElementById('demoText');
+demoText.querySelectorAll('.demo-word').forEach(el => {
+  el.addEventListener('mouseenter', () => {
+    const d = demoDict[el.dataset.w];
+    if (!d) return;
+    demoBubble.innerHTML = `<b>${d.phon}</b>${d.def}`;
+    const rect = el.getBoundingClientRect();
+    const parentRect = demoText.getBoundingClientRect();
+    demoBubble.style.left = Math.max(0, Math.min(rect.left - parentRect.left, parentRect.width - 200)) + 'px';
+    demoBubble.style.top = (rect.top - parentRect.top - 62) + 'px';
+    demoBubble.classList.add('show');
+  });
+  el.addEventListener('mouseleave', () => demoBubble.classList.remove('show'));
+});
+
+// ============ Chapter 2 悬浮即译展示：自动演示一次 + 悬浮响应 ============
+const rmSidebar = document.getElementById('rmSidebar');
+const rmDict = {
+  let: { word:'let', phon:'/let/', def:'出租；允许' },
+  replied: { word:'replied', phon:'/rɪˈplaɪd/', def:'回答；回复（reply 的过去式）' },
+};
+document.querySelectorAll('.rm-word').forEach(el => {
+  el.addEventListener('mouseenter', () => {
+    const d = rmDict[el.dataset.w];
+    document.querySelectorAll('.rm-word').forEach(w => w.classList.remove('lit2'));
+    el.classList.add('lit2');
+    rmSidebar.querySelector('.rms-word').textContent = d.word;
+    rmSidebar.querySelector('.rms-phon').textContent = d.phon;
+    rmSidebar.querySelector('.rms-def').textContent = d.def;
+    rmSidebar.classList.add('show');
+  });
+});
+
+// ============ Chapter 3 flashcard + Leitner 盒子演示 ============
+const flashDemo = document.getElementById('flashDemo');
+const flashHint = document.getElementById('flashHint');
+const boxTrack = document.getElementById('boxTrack');
+let boxLevel = 1;
+function renderBoxes(){
+  boxTrack.innerHTML = '';
+  for (let i=1;i<=5;i++){
+    const b = document.createElement('div');
+    b.className = 'box' + (i===boxLevel ? ' active' : '');
+    b.textContent = i;
+    boxTrack.appendChild(b);
+  }
+}
+renderBoxes();
+flashDemo.addEventListener('click', () => {
+  if (!flashDemo.classList.contains('flipped')) {
+    flashDemo.classList.add('flipped');
+    flashHint.textContent = '记住了，升一级；没记住，退回第一级';
+  } else {
+    boxLevel = Math.min(5, boxLevel + 1);
+    renderBoxes();
+    flashDemo.classList.remove('flipped');
+    flashHint.textContent = '点击卡片翻面 → 选择「记住了」或「没记住」';
+  }
+});
+flashDemo.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flashDemo.click(); }
+});
+
+// ============ Chapter 2 演示：首次进入视口时自动模拟一次悬浮，帮助没有鼠标探索习惯的访客也能看懂 ============
+const ch2Section = document.getElementById('ch2');
+const ch2IO = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting && !prefersReducedMotion) {
+      setTimeout(() => document.getElementById('rmHero').dispatchEvent(new Event('mouseenter')), 500);
+      ch2IO.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.5 });
+ch2IO.observe(ch2Section);
+
+// ============ Chapter 4 阅读主题预览 ============
+const themePreview = document.getElementById('themePreview');
+document.querySelectorAll('.t-swatch').forEach(sw => {
+  sw.addEventListener('click', () => {
+    document.querySelectorAll('.t-swatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    themePreview.style.background = sw.dataset.bg;
+    themePreview.style.color = sw.dataset.ink;
+  });
+  sw.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sw.click(); }
+  });
+});
+
+// ============ 滚动进入视口时的分批显现动画 ============
+const revealEls = document.querySelectorAll('.reveal');
+const io = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('in');
+      io.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.18 });
+revealEls.forEach(el => io.observe(el));
+
+// ============ 统计数字滚动计数 ============
+const statEls = document.querySelectorAll('.stat-num[data-count]');
+const countIO = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const target = parseInt(entry.target.dataset.count, 10);
+      const dur = 1200;
+      const start = performance.now();
+      function tick(now){
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        entry.target.textContent = Math.round(target * eased).toLocaleString('zh-CN');
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      countIO.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.4 });
+statEls.forEach(el => countIO.observe(el));
+</script>
+</body>
+</html>
