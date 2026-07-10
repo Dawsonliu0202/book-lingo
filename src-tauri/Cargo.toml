@@ -1,6 +1,6 @@
 [package]
 name = "book-lingo"
-version = "0.1.0"
+version = "0.1.1"
 description = "BookLingo desktop reader scaffold"
 authors = ["Codex"]
 edition = "2021"

@@ -1,0 +1,2 @@
+src-tauri/src/db/migrations/*.sql text eol=lf
+src-tauri/src/db/schema.sql text eol=lf

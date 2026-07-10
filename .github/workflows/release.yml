@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - label: Windows x64
-            platform: windows-latest
+            platform: windows-2022
             args: ""
             artifactSuffix: windows-x64
 
@@ -41,6 +41,32 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Verify SQL migration line endings
+        shell: pwsh
+        run: |
+          $files = @(
+            Get-ChildItem -Path src-tauri/src/db/migrations -Filter *.sql -File
+            Get-Item -Path src-tauri/src/db/schema.sql
+          )
+          $badFiles = @()
+
+          foreach ($file in $files) {
+            $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+            for ($index = 0; $index -lt $bytes.Length - 1; $index++) {
+              if ($bytes[$index] -eq 13 -and $bytes[$index + 1] -eq 10) {
+                $badFiles += $file.FullName
+                break
+              }
+            }
+          }
+
+          if ($badFiles.Count -gt 0) {
+            $badFiles | ForEach-Object {
+              Write-Error "CRLF line endings found in SQL migration file: $_"
+            }
+            exit 1
+          }
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -91,7 +117,12 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "BookLingo ${{ github.ref_name }}"
-          releaseBody: "Automated desktop builds for Windows, macOS, and Linux."
+          releaseBody: |
+            Automated desktop builds for Windows, macOS, and Linux.
+
+            Windows packages are currently unsigned.
+
+            macOS packages are ad-hoc signed only because this project does not have an Apple Developer ID certificate. Gatekeeper may block normal installation from a browser download. A Developer ID certificate and notarization are required for a fully trusted macOS installer.
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           generateReleaseNotes: true
